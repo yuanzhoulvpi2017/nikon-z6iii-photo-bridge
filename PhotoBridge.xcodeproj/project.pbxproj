@@ -1,0 +1,359 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000001 /* PhotoBridgeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* PhotoBridgeApp.swift */; };
+		A10000000000000000000002 /* BridgeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* BridgeModel.swift */; };
+		A10000000000000000000003 /* BridgeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* BridgeViews.swift */; };
+		A10000000000000000000004 /* CameraConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* CameraConnection.swift */; };
+		A10000000000000000000005 /* OriginalPhotoStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* OriginalPhotoStore.swift */; };
+		A10000000000000000000006 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* PrivacyInfo.xcprivacy */; };
+		A10000000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* Assets.xcassets */; };
+		A10000000000000000000009 /* CameraConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* CameraConnectionView.swift */; };
+		A1000000000000000000000A /* CameraGalleryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* CameraGalleryView.swift */; };
+		A1000000000000000000000B /* ImportedLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* ImportedLibraryView.swift */; };
+		A1000000000000000000000C /* OriginalPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* OriginalPreviewView.swift */; };
+		A1000000000000000000000D /* CameraCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000D /* CameraCatalog.swift */; };
+		A1000000000000000000000E /* CameraDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000E /* CameraDownload.swift */; };
+		A1000000000000000000000F /* CameraPhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000F /* CameraPhoto.swift */; };
+		A10000000000000000000011 /* PTPTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* PTPTransport.swift */; };
+		A10000000000000000000012 /* PTPData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* PTPData.swift */; };
+		A10000000000000000000013 /* CameraControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* CameraControl.swift */; };
+		A10000000000000000000014 /* CameraControlProperties.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* CameraControlProperties.swift */; };
+		A10000000000000000000015 /* CameraControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* CameraControlView.swift */; };
+		A10000000000000000000016 /* SystemPhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000016 /* SystemPhotoLibrary.swift */; };
+		A10000000000000000000017 /* CameraControlOverview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000017 /* CameraControlOverview.swift */; };
+		A10000000000000000000018 /* CameraCaptureDock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000018 /* CameraCaptureDock.swift */; };
+		A10000000000000000000019 /* CameraParameterGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000019 /* CameraParameterGrid.swift */; };
+		A1000000000000000000001A /* NikonLocationLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001A /* NikonLocationLink.swift */; };
+		A1000000000000000000001B /* NikonLocationPacket.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001B /* NikonLocationPacket.swift */; };
+		A1000000000000000000001C /* CameraLocationSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001C /* CameraLocationSync.swift */; };
+		A1000000000000000000001D /* CameraLocationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001D /* CameraLocationSettingsView.swift */; };
+		A1000000000000000000001E /* CameraArcControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001E /* CameraArcControlView.swift */; };
+		A1000000000000000000001F /* CameraArcDial.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001F /* CameraArcDial.swift */; };
+		A10000000000000000000020 /* CameraFinderHUD.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000020 /* CameraFinderHUD.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A20000000000000000000001 /* PhotoBridgeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoBridgeApp.swift; sourceTree = "<group>"; };
+		A20000000000000000000002 /* BridgeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeModel.swift; sourceTree = "<group>"; };
+		A20000000000000000000003 /* BridgeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeViews.swift; sourceTree = "<group>"; };
+		A20000000000000000000004 /* CameraConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraConnection.swift; sourceTree = "<group>"; };
+		A20000000000000000000005 /* OriginalPhotoStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginalPhotoStore.swift; sourceTree = "<group>"; };
+		A20000000000000000000006 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A20000000000000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A20000000000000000000008 /* PhotoBridge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PhotoBridge.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000009 /* CameraConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraConnectionView.swift; sourceTree = "<group>"; };
+		A2000000000000000000000A /* CameraGalleryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraGalleryView.swift; sourceTree = "<group>"; };
+		A2000000000000000000000B /* ImportedLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportedLibraryView.swift; sourceTree = "<group>"; };
+		A2000000000000000000000C /* OriginalPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginalPreviewView.swift; sourceTree = "<group>"; };
+		A2000000000000000000000D /* CameraCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraCatalog.swift; sourceTree = "<group>"; };
+		A2000000000000000000000E /* CameraDownload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraDownload.swift; sourceTree = "<group>"; };
+		A2000000000000000000000F /* CameraPhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPhoto.swift; sourceTree = "<group>"; };
+		A20000000000000000000010 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A20000000000000000000011 /* PTPTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTPTransport.swift; sourceTree = "<group>"; };
+		A20000000000000000000012 /* PTPData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTPData.swift; sourceTree = "<group>"; };
+		A20000000000000000000013 /* CameraControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraControl.swift; sourceTree = "<group>"; };
+		A20000000000000000000014 /* CameraControlProperties.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraControlProperties.swift; sourceTree = "<group>"; };
+		A20000000000000000000015 /* CameraControlView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraControlView.swift; sourceTree = "<group>"; };
+		A20000000000000000000016 /* SystemPhotoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemPhotoLibrary.swift; sourceTree = "<group>"; };
+		A20000000000000000000017 /* CameraControlOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraControlOverview.swift; sourceTree = "<group>"; };
+		A20000000000000000000018 /* CameraCaptureDock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraCaptureDock.swift; sourceTree = "<group>"; };
+		A20000000000000000000019 /* CameraParameterGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraParameterGrid.swift; sourceTree = "<group>"; };
+		A2000000000000000000001A /* NikonLocationLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikonLocationLink.swift; sourceTree = "<group>"; };
+		A2000000000000000000001B /* NikonLocationPacket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NikonLocationPacket.swift; sourceTree = "<group>"; };
+		A2000000000000000000001C /* CameraLocationSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraLocationSync.swift; sourceTree = "<group>"; };
+		A2000000000000000000001D /* CameraLocationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraLocationSettingsView.swift; sourceTree = "<group>"; };
+		A2000000000000000000001E /* CameraArcControlView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraArcControlView.swift; sourceTree = "<group>"; };
+		A2000000000000000000001F /* CameraArcDial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraArcDial.swift; sourceTree = "<group>"; };
+		A20000000000000000000020 /* CameraFinderHUD.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraFinderHUD.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A30000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A40000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A40000000000000000000002 /* PhotoBridge */,
+				A40000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A40000000000000000000002 /* PhotoBridge */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000001 /* PhotoBridgeApp.swift */,
+				A20000000000000000000002 /* BridgeModel.swift */,
+				A40000000000000000000004 /* Camera */,
+				A40000000000000000000005 /* Import */,
+				A40000000000000000000006 /* Views */,
+				A20000000000000000000010 /* Assets.xcassets */,
+				A20000000000000000000007 /* Info.plist */,
+				A20000000000000000000006 /* PrivacyInfo.xcprivacy */,
+			);
+			path = PhotoBridge;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000008 /* PhotoBridge.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000004 /* Camera */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000004 /* CameraConnection.swift */,
+				A2000000000000000000000D /* CameraCatalog.swift */,
+				A2000000000000000000000E /* CameraDownload.swift */,
+				A2000000000000000000000F /* CameraPhoto.swift */,
+				A20000000000000000000013 /* CameraControl.swift */,
+				A20000000000000000000014 /* CameraControlProperties.swift */,
+				A20000000000000000000011 /* PTPTransport.swift */,
+				A20000000000000000000012 /* PTPData.swift */,
+				A2000000000000000000001A /* NikonLocationLink.swift */,
+				A2000000000000000000001B /* NikonLocationPacket.swift */,
+				A2000000000000000000001C /* CameraLocationSync.swift */,
+			);
+			path = Camera;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000005 /* Import */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000005 /* OriginalPhotoStore.swift */,
+				A20000000000000000000016 /* SystemPhotoLibrary.swift */,
+			);
+			path = Import;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000006 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000003 /* BridgeViews.swift */,
+				A20000000000000000000009 /* CameraConnectionView.swift */,
+				A2000000000000000000000A /* CameraGalleryView.swift */,
+				A20000000000000000000015 /* CameraControlView.swift */,
+				A20000000000000000000017 /* CameraControlOverview.swift */,
+				A20000000000000000000018 /* CameraCaptureDock.swift */,
+				A20000000000000000000019 /* CameraParameterGrid.swift */,
+				A2000000000000000000001D /* CameraLocationSettingsView.swift */,
+				A2000000000000000000001E /* CameraArcControlView.swift */,
+				A2000000000000000000001F /* CameraArcDial.swift */,
+				A20000000000000000000020 /* CameraFinderHUD.swift */,
+				A2000000000000000000000B /* ImportedLibraryView.swift */,
+				A2000000000000000000000C /* OriginalPreviewView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A50000000000000000000001 /* PhotoBridge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A90000000000000000000002 /* Build configuration list for PBXNativeTarget "PhotoBridge" */;
+			buildPhases = (
+				A70000000000000000000001 /* Sources */,
+				A30000000000000000000001 /* Frameworks */,
+				A80000000000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PhotoBridge;
+			productName = PhotoBridge;
+			productReference = A20000000000000000000008 /* PhotoBridge.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A60000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				TargetAttributes = {
+					A50000000000000000000001 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = A90000000000000000000001 /* Build configuration list for PBXProject "PhotoBridge" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				en,
+				Base,
+			);
+			mainGroup = A40000000000000000000001;
+			productRefGroup = A40000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A50000000000000000000001 /* PhotoBridge */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A80000000000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000007 /* Assets.xcassets in Resources */,
+				A10000000000000000000006 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A70000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000001 /* PhotoBridgeApp.swift in Sources */,
+				A10000000000000000000002 /* BridgeModel.swift in Sources */,
+				A10000000000000000000003 /* BridgeViews.swift in Sources */,
+				A10000000000000000000004 /* CameraConnection.swift in Sources */,
+				A10000000000000000000005 /* OriginalPhotoStore.swift in Sources */,
+				A10000000000000000000009 /* CameraConnectionView.swift in Sources */,
+				A1000000000000000000000A /* CameraGalleryView.swift in Sources */,
+				A1000000000000000000000B /* ImportedLibraryView.swift in Sources */,
+				A1000000000000000000000C /* OriginalPreviewView.swift in Sources */,
+				A1000000000000000000000D /* CameraCatalog.swift in Sources */,
+				A1000000000000000000000E /* CameraDownload.swift in Sources */,
+				A1000000000000000000000F /* CameraPhoto.swift in Sources */,
+				A10000000000000000000011 /* PTPTransport.swift in Sources */,
+				A10000000000000000000012 /* PTPData.swift in Sources */,
+				A10000000000000000000013 /* CameraControl.swift in Sources */,
+				A10000000000000000000014 /* CameraControlProperties.swift in Sources */,
+				A10000000000000000000015 /* CameraControlView.swift in Sources */,
+				A10000000000000000000016 /* SystemPhotoLibrary.swift in Sources */,
+				A10000000000000000000017 /* CameraControlOverview.swift in Sources */,
+				A10000000000000000000018 /* CameraCaptureDock.swift in Sources */,
+				A10000000000000000000019 /* CameraParameterGrid.swift in Sources */,
+				A1000000000000000000001A /* NikonLocationLink.swift in Sources */,
+				A1000000000000000000001B /* NikonLocationPacket.swift in Sources */,
+				A1000000000000000000001C /* CameraLocationSync.swift in Sources */,
+				A1000000000000000000001D /* CameraLocationSettingsView.swift in Sources */,
+				A1000000000000000000001E /* CameraArcControlView.swift in Sources */,
+				A1000000000000000000001F /* CameraArcDial.swift in Sources */,
+				A10000000000000000000020 /* CameraFinderHUD.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		AA0000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		AA0000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		AA0000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = KSZ4NM252S;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PhotoBridge/Info.plist;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.photobridge.nikonz6iii;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AA0000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = KSZ4NM252S;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PhotoBridge/Info.plist;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.photobridge.nikonz6iii;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A90000000000000000000001 /* Build configuration list for PBXProject "PhotoBridge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000000000000000000001 /* Debug */,
+				AA0000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A90000000000000000000002 /* Build configuration list for PBXNativeTarget "PhotoBridge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000000000000000000003 /* Debug */,
+				AA0000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A60000000000000000000001 /* Project object */;
+}

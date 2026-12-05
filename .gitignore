@@ -1,0 +1,13 @@
+.DS_Store
+
+# Xcode 本地设置与构建产物
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.xcarchive/
+*.ipa
+
+# 误生成的 README 锚点文件
+/README.md#z6iii-真机验收
