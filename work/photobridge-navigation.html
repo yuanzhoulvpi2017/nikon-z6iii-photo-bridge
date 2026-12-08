@@ -1,0 +1,547 @@
+<div id="photobridge-flow" class="viz-dotted-background">
+  <div class="bridge-phone">
+    <section class="bridge-page" data-page="shoot" hidden>
+      <header><h2>拍摄</h2><span class="bridge-meta">Z6III · USB 已连接</span></header>
+      <div class="bridge-finder">
+        <i data-lucide="scan" aria-hidden="true"></i>
+        <p data-finder-status aria-live="polite">尼康实时取景</p>
+        <button type="button" class="bridge-secondary" data-finder>开启取景</button>
+      </div>
+      <div class="bridge-tools">
+        <button type="button" class="bridge-secondary" data-af>AF-ON</button>
+        <label>定时
+          <select data-timer aria-label="拍摄定时">
+            <option value="0">关闭</option><option value="2">2 秒</option>
+            <option value="5">5 秒</option><option value="10">10 秒</option>
+          </select>
+        </label>
+      </div>
+      <dl class="bridge-exposure">
+        <div><dt>快门速度</dt><dd>1/25 秒</dd></div>
+        <div><dt>光圈</dt><dd>f/5</dd></div>
+        <div><dt>ISO</dt><dd>4000</dd></div>
+      </dl>
+      <p class="bridge-status" data-shot-status aria-live="polite">相机可拍摄</p>
+    </section>
+    <section class="bridge-page bridge-gallery" data-page="gallery">
+      <header class="bridge-gallery-header">
+        <button type="button" class="bridge-gallery-title" data-gallery-menu aria-haspopup="dialog">
+          <span data-gallery-title>图库</span><span aria-hidden="true">⌄</span>
+        </button>
+        <button type="button" data-selected-count aria-live="polite" aria-haspopup="dialog" hidden>已选 0 张</button>
+        <div class="bridge-gallery-actions">
+          <button type="button" class="bridge-filter" data-filter-open aria-label="筛选" aria-haspopup="dialog">
+            <i data-lucide="sliders-horizontal" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="bridge-secondary" data-select>选择</button>
+          <button type="button" class="bridge-secondary" data-import hidden>导入</button>
+        </div>
+      </header>
+      <div class="bridge-photos" data-gallery="card" aria-label="相机存储卡缩略图"></div>
+      <div data-gallery="imported" hidden>
+        <p class="bridge-row">Z63_4478.NEF <span class="bridge-meta">原文件</span></p>
+      </div>
+      <div class="bridge-notice" data-gallery-notice hidden>
+        <span data-gallery-status role="status"></span>
+        <button type="button" class="bridge-secondary" data-import-results hidden>查看结果</button>
+      </div>
+      <dialog class="bridge-popover" data-gallery-sources aria-label="照片来源">
+        <button type="button" class="bridge-row" data-source="card" aria-pressed="true">相机存储卡</button>
+        <button type="button" class="bridge-row" data-source="imported" aria-pressed="false">已导入</button>
+      </dialog>
+      <dialog class="bridge-popover" data-selection-menu aria-label="照片选择">
+        <button type="button" class="bridge-row" data-select-visible>全选当前结果</button>
+        <button type="button" class="bridge-row" data-clear-selection>清除选择</button>
+      </dialog>
+      <dialog class="bridge-popover" data-filter-sheet aria-labelledby="bridge-filter-title">
+        <h3 id="bridge-filter-title">筛选</h3>
+        <label class="bridge-row">日期
+          <select data-filter-date><option value="all">全部日期</option><option value="today">今天</option></select>
+        </label>
+        <label class="bridge-row">格式
+          <select data-filter-format>
+            <option value="all">全部格式</option><option>NEF</option><option>JPEG</option><option>HEIF</option>
+          </select>
+        </label>
+        <p class="bridge-filter-count" data-filter-count aria-live="polite"></p>
+        <div class="bridge-tools">
+          <button type="button" class="bridge-secondary" data-filter-reset>清除筛选</button>
+          <button type="button" class="bridge-secondary" data-filter-done>完成</button>
+        </div>
+      </dialog>
+      <dialog class="bridge-popover bridge-photo-preview" data-photo-preview aria-label="照片预览">
+        <div class="bridge-preview-image" data-preview-image></div>
+        <p data-preview-title></p>
+        <button type="button" class="bridge-secondary" data-preview-close>完成</button>
+      </dialog>
+    </section>
+    <section class="bridge-page" data-page="mine" hidden>
+      <header><h2>我的</h2></header>
+      <div data-mine>
+        <h3>相机</h3>
+        <button type="button" class="bridge-row" data-open="connection"><span>相机连接</span><span class="bridge-meta">USB 已连接 ›</span></button>
+        <button type="button" class="bridge-row" data-open="location"><span>拍摄位置同步</span><span class="bridge-meta" data-location-summary>关闭 ›</span></button>
+        <h3>偏好</h3>
+        <label class="bridge-row">拍摄布局
+          <select aria-label="拍摄布局"><option>卡片</option><option>弧形取景</option></select>
+        </label>
+        <div class="bridge-row"><span>系统照片权限</span><span class="bridge-meta">按需授权</span></div>
+      </div>
+      <div data-details="connection" hidden>
+        <button type="button" class="bridge-secondary" data-back>‹ 我的</button>
+        <h3>相机连接</h3>
+        <div class="bridge-row"><span>Nikon Z6III</span><span class="bridge-meta">USB 已连接</span></div>
+      </div>
+      <div data-details="location" hidden>
+        <button type="button" class="bridge-secondary" data-back>‹ 我的</button>
+        <h3>拍摄位置同步</h3>
+        <label class="bridge-row"><span>发送拍摄位置</span><input type="checkbox" data-location role="switch"></label>
+        <p class="bridge-status" data-location-status aria-live="polite">蓝牙定位已关闭</p>
+      </div>
+    </section>
+    <nav class="bridge-nav" aria-label="影桥底栏">
+      <button type="button" data-nav="shoot"><i data-lucide="camera" aria-hidden="true"></i>拍摄</button>
+      <button type="button" class="bridge-shutter" data-shutter aria-label="释放快门" disabled><span data-shutter-face>●</span><span>快门</span></button>
+      <button type="button" data-nav="gallery" aria-current="page"><i data-lucide="images" aria-hidden="true"></i>图库</button>
+      <button type="button" data-nav="mine"><i data-lucide="settings" aria-hidden="true"></i>我的</button>
+    </nav>
+  </div>
+</div>
+<style>
+  #photobridge-flow {
+    --bridge-paper: light-dark(#f8f9fb, #151a22);
+    --bridge-ink: light-dark(#202631, #f4f6fa);
+    --bridge-quiet: light-dark(#525c6b, #aeb8c7);
+    --bridge-line: light-dark(#d6dbe3, #384253);
+    --bridge-panel: light-dark(#eceff4, #202833);
+    --bridge-action: light-dark(#8f4500, #ffb56e);
+    --bridge-shutter: #ffa953;
+    box-sizing: border-box;
+    display: grid;
+    justify-items: center;
+    padding: 14px;
+  }
+  #photobridge-flow [hidden] { display: none !important; }
+  #photobridge-flow .bridge-phone {
+    width: min(100%, 360px);
+    min-width: 0;
+    border-radius: 24px;
+    border: 1px solid var(--bridge-line);
+    overflow: hidden;
+    background: var(--bridge-paper);
+    color: var(--bridge-ink);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  }
+  #photobridge-flow .bridge-page { padding: 17px 14px 8px; min-height: 316px; }
+  #photobridge-flow header { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 12px; }
+  #photobridge-flow h2 { font-size: 25px; margin: 0; }
+  #photobridge-flow h3 { margin: 12px 0 4px; font-size: 14px; font-weight: 600; }
+  #photobridge-flow p { margin: 0; }
+  #photobridge-flow .bridge-meta, #photobridge-flow .bridge-status, #photobridge-flow dt { color: var(--bridge-quiet); font-size: 12px; }
+  #photobridge-flow .bridge-status { min-height: 20px; margin-top: 6px; }
+  #photobridge-flow .bridge-finder {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 4px;
+    min-height: 126px;
+    border-radius: 13px;
+    background: var(--bridge-panel);
+    color: var(--bridge-ink);
+    text-align: center;
+  }
+  #photobridge-flow button, #photobridge-flow select {
+    font: inherit;
+    color: inherit;
+    min-width: 0;
+  }
+  #photobridge-flow button { background: transparent; border: 0; padding: 0; min-height: 44px; }
+  #photobridge-flow select {
+    border: 1px solid var(--bridge-line);
+    border-radius: 8px;
+    background: var(--bridge-paper);
+    padding: 3px 6px;
+    min-height: 32px;
+  }
+  #photobridge-flow button:focus-visible, #photobridge-flow select:focus-visible {
+    outline: 2px solid var(--bridge-action);
+    outline-offset: -2px;
+  }
+  #photobridge-flow button:active { opacity: .7; }
+  #photobridge-flow .bridge-secondary { color: var(--bridge-action); padding: 0 8px; font-weight: 600; }
+  #photobridge-flow .bridge-tools { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-top: 4px; flex-wrap: wrap; }
+  #photobridge-flow .bridge-exposure { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; margin: 0; }
+  #photobridge-flow .bridge-exposure div { padding: 5px 2px; }
+  #photobridge-flow dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #photobridge-flow .bridge-gallery { position: relative; padding: 0; }
+  #photobridge-flow .bridge-gallery-header {
+    min-height: 46px;
+    align-items: center;
+    padding: 0 8px 0 12px;
+    margin: 0;
+    border-bottom: 1px solid var(--bridge-line);
+  }
+  #photobridge-flow .bridge-gallery-title { font-size: 16px; font-weight: 700; white-space: nowrap; }
+  #photobridge-flow .bridge-gallery-title span:last-child { margin-left: 4px; color: var(--bridge-quiet); }
+  #photobridge-flow .bridge-gallery-actions { display: flex; align-items: center; white-space: nowrap; }
+  #photobridge-flow .bridge-filter { display: grid; place-items: center; min-width: 44px; }
+  #photobridge-flow .bridge-filter[data-active] { color: var(--bridge-action); }
+  #photobridge-flow .bridge-photos { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 2px; }
+  #photobridge-flow .bridge-photo {
+    position: relative;
+    aspect-ratio: 1;
+    min-height: 44px;
+  }
+  #photobridge-flow [data-tone] {
+    background:
+      radial-gradient(ellipse at 78% 26%, var(--bridge-glow) 0%, transparent 32%),
+      linear-gradient(147deg, transparent 50%, var(--bridge-ground) 51% 62%, transparent 63%),
+      linear-gradient(218deg, transparent 45%, var(--bridge-ground) 46% 100%),
+      linear-gradient(170deg, var(--bridge-sky), var(--bridge-haze));
+    --bridge-glow: #ffe7c4;
+    --bridge-ground: #526b60;
+    --bridge-sky: #668b9a;
+    --bridge-haze: #a4bbc3;
+  }
+  #photobridge-flow [data-tone="1"] { --bridge-ground: #675b45; --bridge-sky: #b9856a; --bridge-haze: #edc39c; }
+  #photobridge-flow [data-tone="2"] { --bridge-ground: #4c5754; --bridge-sky: #8da497; --bridge-haze: #b6c0a3; }
+  #photobridge-flow [data-tone="3"] { --bridge-ground: #524c58; --bridge-sky: #8b8298; --bridge-haze: #d0a995; }
+  #photobridge-flow [data-tone="4"] { --bridge-ground: #425566; --bridge-sky: #7f9fb5; --bridge-haze: #b1c9d1; }
+  #photobridge-flow .bridge-photo[aria-pressed="true"]::after {
+    content: "✓";
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 22px;
+    line-height: 22px;
+    border-radius: 50%;
+    background: var(--bridge-shutter);
+    color: #351d09;
+    font-weight: 700;
+  }
+  #photobridge-flow .bridge-photo[aria-pressed]::before {
+    content: attr(data-format);
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: #202631;
+    color: #fff;
+    font-size: 11px;
+  }
+  #photobridge-flow .bridge-popover {
+    width: min(86%, 310px);
+    max-height: 84%;
+    padding: 12px 14px;
+    border: 1px solid var(--bridge-line);
+    border-radius: 15px;
+    background: var(--bridge-paper);
+    color: var(--bridge-ink);
+  }
+  #photobridge-flow .bridge-popover::backdrop { background: rgb(20 24 29 / 40%); }
+  #photobridge-flow .bridge-popover select, #photobridge-flow .bridge-tools select { font-size: 16px; }
+  #photobridge-flow .bridge-notice {
+    position: absolute;
+    z-index: 1;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 42px;
+    padding: 0 8px 0 12px;
+    border: 1px solid var(--bridge-line);
+    border-radius: 12px;
+    background: var(--bridge-paper);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 15%);
+  }
+  #photobridge-flow .bridge-filter-count { color: var(--bridge-quiet); margin-top: 8px; }
+  #photobridge-flow .bridge-preview-image { aspect-ratio: 4 / 3; margin-bottom: 8px; }
+  #photobridge-flow [data-gallery="imported"] { padding: 0 12px; }
+  @media (max-width: 350px) {
+    #photobridge-flow .bridge-gallery .bridge-secondary { padding-inline: 4px; }
+    #photobridge-flow [data-selected-count] { font-size: 12px; }
+  }
+  #photobridge-flow .bridge-row {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+    min-height: 44px;
+    border-bottom: 1px solid var(--bridge-line);
+    text-align: left;
+  }
+  #photobridge-flow .bridge-nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1px solid var(--bridge-line);
+    padding: 4px 5px 7px;
+  }
+  #photobridge-flow .bridge-nav button {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 3px;
+    min-height: 58px;
+    color: var(--bridge-quiet);
+    font-size: 12px;
+  }
+  #photobridge-flow .bridge-nav button[aria-current="page"] { color: var(--bridge-ink); font-weight: 700; }
+  #photobridge-flow .bridge-nav svg { width: 21px; height: 21px; }
+  #photobridge-flow .bridge-shutter span:first-child {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--bridge-shutter);
+    color: #351d09;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  #photobridge-flow .bridge-shutter:disabled span:first-child { background: var(--bridge-panel); color: var(--bridge-quiet); }
+</style>
+<script>
+(() => {
+  const root = document.getElementById("photobridge-flow");
+  const find = selector => root.querySelector(selector);
+  const all = selector => [...root.querySelectorAll(selector)];
+  const shutter = find("[data-shutter]");
+  const shutterFace = find("[data-shutter-face]");
+  const shotStatus = find("[data-shot-status]");
+  const finder = find("[data-finder]");
+  const finderStatus = find("[data-finder-status]");
+  const select = find("[data-select]");
+  const importButton = find("[data-import]");
+  const galleryNotice = find("[data-gallery-notice]");
+  const galleryStatus = find("[data-gallery-status]");
+  const importResults = find("[data-import-results]");
+  const countLabel = find("[data-selected-count]");
+  const selectionMenu = find("[data-selection-menu]");
+  const galleryTitle = find("[data-gallery-title]");
+  const gallerySources = find("[data-gallery-sources]");
+  const filterOpen = find("[data-filter-open]");
+  const filterSheet = find("[data-filter-sheet]");
+  const filterDate = find("[data-filter-date]");
+  const filterFormat = find("[data-filter-format]");
+  const preview = find("[data-photo-preview]");
+  const grid = find('[data-gallery="card"]');
+  const formats = ["NEF", "JPEG", "NEF", "JPEG", "HEIF"];
+  const photos = Array.from({ length: 20 }, (_, index) => {
+    const photo = document.createElement("button");
+    const format = formats[index % formats.length];
+    const extension = format === "JPEG" ? "JPG" : format === "HEIF" ? "HIF" : "NEF";
+    const filename = "Z63_" + (4494 - Math.floor(index / 2)) + "." + extension;
+    photo.type = "button";
+    photo.className = "bridge-photo";
+    photo.dataset.photo = filename;
+    photo.dataset.format = format;
+    photo.dataset.date = index < 12 ? "today" : "earlier";
+    photo.dataset.tone = String(Math.floor(index / 2) % 5);
+    photo.setAttribute("aria-label", filename);
+    grid.append(photo);
+    return photo;
+  });
+  const selected = new Set();
+  let countdown;
+  let firstFrameTimer;
+  let noticeTimer;
+  let source = "card";
+  let selecting = false;
+  let importing = false;
+
+  function resetCountdown() {
+    clearInterval(countdown);
+    countdown = undefined;
+    shutterFace.textContent = "●";
+    shutter.setAttribute("aria-label", "释放快门");
+  }
+
+  function setPage(page) {
+    if (page !== "shoot" && countdown !== undefined) {
+      resetCountdown();
+      shotStatus.textContent = "已取消定时";
+    }
+    all("[data-page]").forEach(panel => { panel.hidden = panel.dataset.page !== page; });
+    all("[data-nav]").forEach(button => {
+      if (button.dataset.nav === page) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    shutter.disabled = page !== "shoot";
+  }
+
+  all("[data-nav]").forEach(button => button.addEventListener("click", () => setPage(button.dataset.nav)));
+  shutter.addEventListener("click", () => {
+    if (countdown !== undefined) {
+      resetCountdown();
+      shotStatus.textContent = "已取消定时";
+      return;
+    }
+    let remaining = Number(find("[data-timer]").value);
+    const captured = () => {
+      resetCountdown();
+      shotStatus.textContent = "快门已触发";
+    };
+    if (!remaining) { captured(); return; }
+    const showRemaining = () => {
+      shutterFace.textContent = String(remaining);
+      shotStatus.textContent = remaining + " 秒后拍摄";
+    };
+    shutter.setAttribute("aria-label", "取消拍摄倒计时");
+    showRemaining();
+    countdown = setInterval(() => {
+      remaining -= 1;
+      if (remaining === 0) captured();
+      else showRemaining();
+    }, 1000);
+  });
+  find("[data-af]").addEventListener("click", () => {
+    if (countdown === undefined) shotStatus.textContent = "已触发自动对焦";
+  });
+  finder.addEventListener("click", () => {
+    clearTimeout(firstFrameTimer);
+    finderStatus.textContent = "正在等待尼康画面";
+    finder.textContent = "等待首帧";
+    finder.disabled = true;
+    firstFrameTimer = setTimeout(() => {
+      finderStatus.textContent = "未收到尼康取景画面";
+      finder.textContent = "重试取景";
+      finder.disabled = false;
+    }, 1400);
+  });
+
+  function updateSelection() {
+    const isCard = source === "card";
+    select.textContent = selecting ? "完成" : "选择";
+    select.disabled = importing;
+    select.hidden = !isCard;
+    filterOpen.hidden = !isCard || selecting;
+    importButton.hidden = !isCard || (!selecting && !importing);
+    importButton.disabled = selected.size === 0 || importing;
+    importButton.textContent = importing ? "导入中" : "导入 " + selected.size + " 张";
+    countLabel.hidden = !isCard || !selecting || importing;
+    countLabel.textContent = "已选 " + selected.size + " 张";
+    photos.forEach(photo => {
+      photo.disabled = importing;
+      if (selecting) photo.setAttribute("aria-pressed", String(selected.has(photo)));
+      else photo.removeAttribute("aria-pressed");
+    });
+  }
+
+  function showSource(newSource) {
+    source = newSource;
+    galleryTitle.textContent = source === "card" ? "图库" : "已导入";
+    all("[data-source]").forEach(item => {
+      item.setAttribute("aria-pressed", String(item.dataset.source === source));
+    });
+    all("[data-gallery]").forEach(panel => { panel.hidden = panel.dataset.gallery !== source; });
+    if (gallerySources.open) gallerySources.close();
+    updateSelection();
+  }
+
+  function applyFilters() {
+    let count = 0;
+    photos.forEach(photo => {
+      const matchesDate = filterDate.value === "all" || photo.dataset.date === filterDate.value;
+      const matchesFormat = filterFormat.value === "all" || photo.dataset.format === filterFormat.value;
+      photo.hidden = !(matchesDate && matchesFormat);
+      if (!photo.hidden) count += 1;
+    });
+    const isFiltered = filterDate.value !== "all" || filterFormat.value !== "all";
+    filterOpen.toggleAttribute("data-active", isFiltered);
+    filterOpen.setAttribute("aria-label", isFiltered ? "筛选，已应用" : "筛选");
+    find("[data-filter-count]").textContent = count + " 张照片";
+  }
+
+  function showNotice(message, completed = false) {
+    clearTimeout(noticeTimer);
+    galleryStatus.textContent = message;
+    galleryNotice.hidden = false;
+    importResults.hidden = !completed;
+    if (completed) noticeTimer = setTimeout(() => { galleryNotice.hidden = true; }, 5000);
+  }
+
+  find("[data-gallery-menu]").addEventListener("click", () => gallerySources.showModal());
+  all("[data-source]").forEach(button => button.addEventListener("click", () => showSource(button.dataset.source)));
+  countLabel.addEventListener("click", () => selectionMenu.showModal());
+  find("[data-select-visible]").addEventListener("click", () => {
+    photos.filter(photo => !photo.hidden).forEach(photo => selected.add(photo));
+    selectionMenu.close();
+    updateSelection();
+  });
+  find("[data-clear-selection]").addEventListener("click", () => {
+    selected.clear();
+    selectionMenu.close();
+    updateSelection();
+  });
+  filterOpen.addEventListener("click", () => filterSheet.showModal());
+  [filterDate, filterFormat].forEach(control => control.addEventListener("change", applyFilters));
+  find("[data-filter-reset]").addEventListener("click", () => {
+    filterDate.value = "all";
+    filterFormat.value = "all";
+    applyFilters();
+  });
+  find("[data-filter-done]").addEventListener("click", () => filterSheet.close());
+  find("[data-preview-close]").addEventListener("click", () => preview.close());
+  importResults.addEventListener("click", () => {
+    galleryNotice.hidden = true;
+    showSource("imported");
+  });
+  select.addEventListener("click", () => {
+    selecting = !selecting;
+    if (!selecting) selected.clear();
+    galleryNotice.hidden = true;
+    updateSelection();
+  });
+  photos.forEach(photo => photo.addEventListener("click", () => {
+    if (!selecting) {
+      find("[data-preview-image]").dataset.tone = photo.dataset.tone;
+      find("[data-preview-title]").textContent = photo.dataset.photo;
+      preview.showModal();
+      return;
+    }
+    if (selected.has(photo)) selected.delete(photo);
+    else selected.add(photo);
+    updateSelection();
+  }));
+  importButton.addEventListener("click", () => {
+    const count = selected.size;
+    importing = true;
+    updateSelection();
+    showNotice("正在导入 " + count + " 张");
+    setTimeout(() => {
+      const library = find('[data-gallery="imported"]');
+      selected.forEach(photo => {
+        const filename = photo.dataset.photo;
+        if ([...library.children].some(row => row.dataset.filename === filename)) return;
+        const row = document.createElement("p");
+        row.className = "bridge-row";
+        row.dataset.filename = filename;
+        row.textContent = filename;
+        library.append(row);
+      });
+      importing = false;
+      selecting = false;
+      selected.clear();
+      updateSelection();
+      showNotice("已导入 " + count + " 张", true);
+    }, 1000);
+  });
+  applyFilters();
+
+  function showDetails(detail) {
+    find("[data-mine]").hidden = Boolean(detail);
+    all("[data-details]").forEach(panel => { panel.hidden = panel.dataset.details !== detail; });
+  }
+  all("[data-open]").forEach(button => button.addEventListener("click", () => showDetails(button.dataset.open)));
+  all("[data-back]").forEach(button => button.addEventListener("click", () => showDetails("")));
+  find("[data-location]").addEventListener("change", event => {
+    find("[data-location-status]").textContent = event.target.checked ? "等待相机蓝牙连接" : "蓝牙定位已关闭";
+    find("[data-location-summary]").textContent = event.target.checked ? "等待蓝牙 ›" : "关闭 ›";
+  });
+})();
+</script>
