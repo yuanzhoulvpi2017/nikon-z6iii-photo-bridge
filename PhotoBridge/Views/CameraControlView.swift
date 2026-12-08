@@ -4,13 +4,11 @@ struct CameraControlView: View {
     @ObservedObject var model: BridgeModel
     @ObservedObject var controller: CameraControl
     let onShowConnection: () -> Void
-    let onShowGallery: () -> Void
-    let onShowImported: () -> Void
+    @Binding var shutterDelay: Int
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedSetting: ControlSettingSelection?
-    @State private var wantsFirstRead = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -27,28 +25,15 @@ struct CameraControlView: View {
                     .frame(maxWidth: maxWidth)
                     .frame(maxWidth: .infinity)
 
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        dashboard(wide: wide, width: contentWidth, spacious: geometry.size.height >= 650)
-                            .padding(.horizontal, horizontalInset)
-                            .padding(.top, 4)
-                            .padding(.bottom, 12)
-                            .frame(maxWidth: maxWidth)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .scrollIndicators(.hidden)
-                    .onChange(of: controller.isLiveViewOn) { _, live in
-                        if live { withAnimation { proxy.scrollTo("取景画面", anchor: .top) } }
-                    }
+                ScrollView {
+                    dashboard(wide: wide, width: contentWidth, spacious: geometry.size.height >= 650)
+                        .padding(.horizontal, horizontalInset)
+                        .padding(.top, 4)
+                        .padding(.bottom, 16)
+                        .frame(maxWidth: maxWidth)
+                        .frame(maxWidth: .infinity)
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    CameraCaptureDock(
-                        controller: controller,
-                        canUseCamera: canSendCommands,
-                        onOpenGallery: onShowGallery,
-                        onOpenImported: onShowImported
-                    )
-                }
+                .scrollIndicators(.hidden)
             }
         }
         .background {
@@ -73,54 +58,78 @@ struct CameraControlView: View {
             .presentationDragIndicator(.visible)
             .preferredColorScheme(.dark)
         }
-        .task(id: model.phase) {
-            guard wantsFirstRead, canSendCommands else { return }
-            wantsFirstRead = false
-            await controller.refresh()
-        }
-        .onDisappear(perform: pauseCameraActions)
+        .onDisappear(perform: controller.cancelCountdown)
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { pauseCameraActions() }
         }
         .onChange(of: model.phase) { _, phase in
             if phase != .ready { selectedSetting = nil }
-            if phase == .failed || phase == .disconnected { wantsFirstRead = false }
         }
     }
 
     @ViewBuilder
     private func dashboard(wide: Bool, width: CGFloat, spacious: Bool) -> some View {
-        if wide {
-            let overviewWidth = min(350, max(265, width * 0.34))
-            let parameterColumns = width - overviewWidth - 20 >= 610 ? 4 : 3
-            HStack(alignment: .top, spacing: 20) {
-                overview(singleColumn: true)
-                    .frame(width: overviewWidth)
-
-                CameraParameterGrid(controller: controller, preferredColumnCount: parameterColumns, spacious: spacious, onOpenSetting: openSetting)
-                    .frame(maxWidth: .infinity)
+        let columns = width < 320 ? 2 : 3
+        if wide && controller.phase == .ready {
+            HStack(alignment: .top, spacing: 24) {
+                capturePanel
+                    .frame(width: (width - 24) * 0.54)
+                parameters(columns: columns, spacious: spacious)
             }
         } else {
-            VStack(spacing: 11) {
-                overview(singleColumn: false)
-                CameraParameterGrid(controller: controller, preferredColumnCount: width < 320 ? 2 : 3, onOpenSetting: openSetting)
+            VStack(alignment: .leading, spacing: 20) {
+                capturePanel
+                if controller.phase == .ready {
+                    parameters(columns: columns, spacious: spacious)
+                }
             }
+            .frame(maxWidth: 660)
+            .frame(maxWidth: .infinity)
         }
     }
 
-    private func overview(singleColumn: Bool) -> some View {
+    private var capturePanel: some View {
         VStack(spacing: 11) {
             statusStrip
+            liveView
+            if controller.phase == .ready {
+                CameraShootingTools(
+                    controller: controller,
+                    shutterDelay: $shutterDelay,
+                    canUseCamera: canSendCommands
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             actionFeedback
-            if controller.isLiveViewOn { liveView.id("取景画面") }
-            CameraControlOverview(controller: controller, modelName: model.modelName, singleColumn: singleColumn, onOpenSetting: openSetting)
+        }
+    }
+
+    private func parameters(columns: Int, spacious: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            CameraParameterGrid(
+                controller: controller,
+                preferredColumnCount: columns,
+                spacious: spacious,
+                onOpenSetting: openSetting
+            )
+
+            DisclosureGroup("相机详情") {
+                CameraControlOverview(
+                    controller: controller,
+                    modelName: model.modelName,
+                    onOpenSetting: openSetting
+                )
+                .padding(.top, 8)
+            }
+            .font(.subheadline.weight(.semibold))
         }
     }
 
     private var header: some View {
         HStack(spacing: 10) {
-            Text("控制")
-                .font(.system(size: 32, weight: .bold))
+            Text(model.modelName ?? "相机")
+                .font(.title2.bold())
+                .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
 
             Spacer(minLength: 12)
@@ -134,23 +143,19 @@ struct CameraControlView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("相机连接")
 
-            Button(action: refresh) {
-                Group {
-                    if controller.phase == .loading {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 17, weight: .semibold))
-                    }
+            if controller.phase == .ready {
+                Button(action: refresh) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                        .background(ControlPalette.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 13))
                 }
-                .frame(width: 44, height: 44)
-                .background(ControlPalette.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 13))
+                .buttonStyle(.plain)
+                .foregroundStyle(ControlPalette.accent)
+                .disabled(!canRefresh)
+                .opacity(canRefresh ? 1 : 0.5)
+                .accessibilityLabel("刷新相机状态")
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(ControlPalette.accent)
-            .disabled(!canRefresh)
-            .opacity(canRefresh || controller.phase == .loading ? 1 : 0.5)
-            .accessibilityLabel("刷新相机状态")
         }
     }
 
@@ -203,60 +208,40 @@ struct CameraControlView: View {
             .padding(11)
             .background(ControlPalette.warning.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
         }
-
-        if model.phase == .loading {
-            if let progress = model.catalogProgress {
-                ProgressView(value: progress)
-                    .tint(ControlPalette.accent)
-                    .accessibilityLabel("相机目录读取进度")
-            } else {
-                ProgressView()
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityLabel("正在读取相机目录")
-            }
-        } else if model.phase == .detected || (model.phase == .ready && (controller.phase == .idle || controller.phase == .failed)) {
-            Button(action: refresh) {
-                Label("读取相机状态", systemImage: "arrow.down.circle")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 36)
-            }
-            .buttonStyle(.borderedProminent)
-            .foregroundStyle(ControlPalette.background)
-            .disabled(!canRefresh)
-        } else if model.phase == .idle || model.phase == .disconnected || model.phase == .failed {
-            Button(action: onShowConnection) {
-                Label("相机连接", systemImage: "link")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 34)
-            }
-            .buttonStyle(.bordered)
-        }
     }
 
     private var liveView: some View {
-        ZStack {
-            Color.black
-            if let frame = controller.liveViewFrame {
-                Image(uiImage: frame)
-                    .resizable()
-                    .scaledToFit()
-                    .accessibilityLabel("相机实时取景画面")
-            } else {
-                ProgressView("正在接收取景画面")
-                    .tint(ControlPalette.accent)
+        Color.black
+            .aspectRatio(4.0 / 3, contentMode: .fit)
+            .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 270 : 160)
+            .overlay {
+                if controller.liveViewState == .streaming, let frame = controller.liveViewFrame {
+                    Image(uiImage: frame)
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityLabel("相机实时取景画面")
+                } else {
+                    CameraFinderPrompt(
+                        model: model,
+                        controller: controller,
+                        canPrepare: canRefresh,
+                        onPrepare: refresh,
+                        onOpenConnection: onShowConnection,
+                        onStart: { Task { await controller.startLiveView() } }
+                    )
+                }
             }
-        }
-        .aspectRatio(3.0 / 2, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .accessibilityIdentifier("camera-live-view")
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .accessibilityIdentifier("camera-live-view")
     }
 
     private var isConnectionPresent: Bool {
         model.phase == .detected || model.phase == .connecting || model.phase == .loading || model.phase == .ready
     }
 
-    private var canSendCommands: Bool { model.phase == .ready && model.importProgress == nil }
+    private var canSendCommands: Bool {
+        model.phase == .ready && model.importProgress == nil && !controller.liveViewState.requiresReconnect
+    }
 
     private var canRefresh: Bool {
         (model.phase == .detected || canSendCommands) && !controller.isBusy && !controller.isLiveViewOn && controller.countdownRemaining == nil
@@ -267,13 +252,12 @@ struct CameraControlView: View {
         case .idle, .disconnected: "相机未连接"
         case .searching: "正在查找相机"
         case .detected: "已识别相机"
-        case .connecting: "正在连接相机"
-        case .loading: "正在读取存储卡"
+        case .connecting, .loading: "相机准备中"
         case .failed: "连接失败"
         case .ready:
             if model.importProgress != nil { "正在导入" }
-            else if controller.phase == .loading { "正在读取机身" }
-            else if controller.isLiveViewOn { "实时取景" }
+            else if controller.phase == .loading { "相机准备中" }
+            else if controller.liveViewState == .streaming { "取景中" }
             else if controller.phase == .ready { "相机就绪" }
             else { "已连接相机" }
         }
@@ -304,18 +288,12 @@ struct CameraControlView: View {
 
     private func refresh() {
         guard canRefresh else { return }
-        if model.phase == .detected {
-            wantsFirstRead = true
-            model.camera.openSession()
-        } else {
-            Task { await controller.refresh() }
-        }
+        model.prepareShooting()
     }
 
     private func pauseCameraActions() {
-        wantsFirstRead = false
         controller.cancelCountdown()
-        Task { await controller.stopLiveView() }
+        Task { await controller.stopStillLiveView() }
     }
 }
 

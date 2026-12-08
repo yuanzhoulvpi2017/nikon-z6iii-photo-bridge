@@ -7,23 +7,25 @@ struct CameraGalleryView: View {
     let onShowImportResults: () -> Void
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-
-    private var galleryColumns: [GridItem] {
-        let wide = horizontalSizeClass == .regular
-        return [GridItem(.adaptive(minimum: wide ? 132 : 96, maximum: wide ? 202 : 164), spacing: 10)]
-    }
-
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("gallery.density") private var density: GalleryDensity = .standard
     @State private var dateFilter: GalleryDateFilter = .all
     @State private var formatFilter: CameraPhotoFormat?
     @State private var customDateRange: ClosedRange<Date>?
     @State private var showsDateRange = false
+    @State private var isSelecting = false
+    @State private var sweepSelection: GallerySweepSelection?
+    @State private var preview: GalleryPreviewItem?
+    @State private var completedImportNotice: UUID?
+
+    private let gridSpacing: CGFloat = 2
 
     private var hasFilters: Bool { dateFilter != .all || formatFilter != nil }
 
     private var filteredPhotos: [CameraPhoto] {
         guard hasFilters else { return model.photos }
-        let calendar = Calendar.current
-        let dates = dateFilter.interval(in: calendar, custom: customDateRange)
+        let dates = dateFilter.interval(in: .current, custom: customDateRange)
         return model.photos.filter { photo in
             if let formatFilter, formatFilter != photo.format { return false }
             guard let dates else { return true }
@@ -33,187 +35,302 @@ struct CameraGalleryView: View {
 
     var body: some View {
         let visiblePhotos = filteredPhotos
-        let visibleSelectedCount = hasFilters && !model.selectedIDs.isEmpty
-            ? visiblePhotos.lazy.filter { model.selectedIDs.contains($0.id) }.count
-            : model.selectedIDs.count
+        let selectedIDs = sweepSelection?.selectedIDs ?? model.selectedIDs
+        let selectedCount = selectedIDs.count
+        let visibleSelectedCount = hasFilters && selectedCount > 0
+            ? visiblePhotos.lazy.filter { selectedIDs.contains($0.id) }.count
+            : selectedCount
 
-        Group {
-            if model.canBrowsePhotos && !model.photos.isEmpty {
-                if visiblePhotos.isEmpty {
-                    ContentUnavailableView {
-                        Label("没有符合筛选的照片", systemImage: "line.3.horizontal.decrease.circle")
-                    } description: {
-                        Text(model.phase == .loading ? "相机仍在读取存储卡。" : "可以调整日期或文件类型。")
-                    } actions: {
-                        Button("清除筛选", action: clearFilters)
-                            .buttonStyle(.bordered)
+        galleryContent(visiblePhotos, selectedIDs: selectedIDs)
+            .background(Color(uiColor: .systemBackground))
+            .navigationTitle(isSelecting && selectedCount > 0 ? "已选 \(selectedCount) 张" : "最近照片")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if isSelecting {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("取消") {
+                            isSelecting = false
+                            model.clearSelection()
+                        }
                     }
                 } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 18) {
-                            if model.phase == .ready || hasFilters {
-                                gallerySummary(count: visiblePhotos.count)
-                            }
-
-                            LazyVGrid(columns: galleryColumns, spacing: 14) {
-                                ForEach(visiblePhotos) { photo in
-                                    CameraPhotoTile(
-                                        photo: photo,
-                                        isSelected: model.selectedIDs.contains(photo.id),
-                                        canLoadThumbnail: model.canImportPhotos,
-                                        loadThumbnail: model.thumbnail,
-                                        onSelect: { model.toggleSelection(photo) }
-                                    )
-                                }
-                            }
-                            .disabled(model.importProgress != nil)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                    }
-                }
-            } else if model.isCatalogIndexing {
-                ProgressView("正在整理相机照片")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if model.phase == .ready {
-                ContentUnavailableView(
-                    "没有可导入的照片",
-                    systemImage: "photo.on.rectangle",
-                    description: Text("可导入 JPEG、HEIF 和尼康 NEF 文件。")
-                )
-            } else if model.phase == .loading {
-                catalogStatus
-                    .padding(24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if model.phase == .connecting {
-                ProgressView("正在打开相机会话")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if model.phase == .detected {
-                ContentUnavailableView {
-                    Label("相机已识别", systemImage: "sdcard")
-                } description: {
-                    Text("需要浏览照片时，再读取相机存储卡。")
-                } actions: {
-                    Button("读取存储卡", action: model.camera.openSession)
-                        .buttonStyle(.borderedProminent)
-                }
-            } else {
-                ContentUnavailableView {
-                    Label("相机图库不可用", systemImage: "camera")
-                } description: {
-                    Text("连接相机后即可浏览存储卡。")
-                } actions: {
-                    Button("前往连接", action: onShowConnection)
-                        .buttonStyle(.bordered)
-                }
-            }
-        }
-        .background(BridgePalette.page)
-        .toolbar {
-            if model.canBrowsePhotos && !visiblePhotos.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Group {
-                        if visibleSelectedCount == visiblePhotos.count {
-                            Button(hasFilters ? "取消当前选择" : "取消全选") {
-                                model.deselectPhotos(visiblePhotos)
-                            }
-                        } else {
-                            Button(hasFilters ? "全选当前结果" : (model.phase == .loading ? "选择已读取" : "全选")) {
-                                model.selectPhotos(visiblePhotos)
-                            }
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(action: onShowImportResults) {
+                            Label("已导入", systemImage: "tray.and.arrow.down")
                         }
                     }
-                    .disabled(model.importProgress != nil)
-                }
-            }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                if model.phase == .loading && model.canBrowsePhotos {
-                    catalogStatus
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                } else if !model.importResults.isEmpty && model.importProgress == nil {
-                    recentImport
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
                 }
 
                 if model.canBrowsePhotos && !model.photos.isEmpty {
-                    filterControls
-                }
-            }
-            .background(BridgePalette.page)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let progress = model.importProgress {
-                transferFooter(progress)
-            } else if model.canBrowsePhotos && !model.photos.isEmpty {
-                selectionFooter(visiblePhotos: visiblePhotos, visibleSelectedCount: visibleSelectedCount)
-            }
-        }
-        .sheet(isPresented: $showsDateRange) {
-            GalleryDateRangeSheet(initialRange: customDateRange) { range in
-                customDateRange = range
-                dateFilter = .custom
-            }
-            .tint(BridgePalette.accent)
-        }
-    }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        galleryMenu(visiblePhotos: visiblePhotos, visibleSelectedCount: visibleSelectedCount)
+                            .disabled(model.importProgress != nil || sweepSelection != nil)
 
-    private var filterControls: some View {
-        HStack(spacing: 10) {
-            Menu {
-                ForEach(GalleryDateFilter.allCases, id: \.self) { filter in
-                    Button {
-                        if filter == .custom {
-                            showsDateRange = true
-                        } else {
-                            dateFilter = filter
+                        if isSelecting {
+                            Button(selectedCount > 0 ? "导入 \(selectedCount) 张" : "导入") {
+                                model.importSelected()
+                                if model.importProgress != nil { isSelecting = false }
+                            }
+                            .disabled(selectedCount == 0 || !model.canImportPhotos || model.importProgress != nil || sweepSelection != nil)
+                        } else if !visiblePhotos.isEmpty {
+                            Button("选择") { isSelecting = true }
+                                .disabled(model.importProgress != nil)
                         }
-                    } label: {
-                        filterLabel(filter.rawValue, selected: dateFilter == filter)
                     }
                 }
-            } label: {
-                Label(dateFilter.rawValue, systemImage: "calendar")
-                    .lineLimit(1)
             }
-            .accessibilityHint("按日期筛选")
-
-            Menu {
-                Button { formatFilter = nil } label: {
-                    filterLabel("全部格式", selected: formatFilter == nil)
-                }
-                ForEach([CameraPhotoFormat.jpeg, .heif, .nef], id: \.self) { format in
-                    Button { formatFilter = format } label: {
-                        filterLabel(format.rawValue, selected: formatFilter == format)
-                    }
-                }
-            } label: {
-                Label(formatFilter?.rawValue ?? "全部格式", systemImage: "doc")
-                    .lineLimit(1)
+            .overlay(alignment: .bottom) {
+                statusOverlay(hiddenSelectionCount: selectedCount - visibleSelectedCount)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
             }
-            .accessibilityHint("按文件类型筛选")
-
-            Spacer(minLength: 0)
-            if hasFilters {
-                Button(action: clearFilters) {
-                    Image(systemName: "xmark.circle.fill")
-                        .accessibilityLabel("清除筛选")
+            .onChange(of: model.importProgress == nil) { _, isIdle in
+                sweepSelection = nil
+                completedImportNotice = isIdle && !model.importResults.isEmpty ? UUID() : nil
+            }
+            .onChange(of: model.canBrowsePhotos) { _, canBrowse in
+                if !canBrowse { isSelecting = false }
+            }
+            .onChange(of: isSelecting) { _, selecting in
+                if !selecting { sweepSelection = nil }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { sweepSelection = nil }
+            }
+            .onDisappear { sweepSelection = nil }
+            .task(id: completedImportNotice) {
+                guard let notice = completedImportNotice else { return }
+                do {
+                    try await Task.sleep(for: .seconds(6))
+                    if completedImportNotice == notice { completedImportNotice = nil }
+                } catch {
+                    return
                 }
             }
-        }
-        .font(.subheadline.weight(.medium))
-        .buttonStyle(.bordered)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .disabled(model.importProgress != nil)
+            .sheet(item: $preview) { item in
+                GalleryPhotoPreview(
+                    item: item,
+                    canLoadThumbnail: model.canImportPhotos,
+                    loadThumbnail: model.thumbnail
+                )
+            }
+            .sheet(isPresented: $showsDateRange) {
+                GalleryDateRangeSheet(initialRange: customDateRange) { range in
+                    customDateRange = range
+                    dateFilter = .custom
+                }
+            }
     }
 
     @ViewBuilder
-    private func filterLabel(_ title: String, selected: Bool) -> some View {
+    private func galleryContent(_ visiblePhotos: [CameraPhoto], selectedIDs: Set<String>) -> some View {
+        if model.canBrowsePhotos && !model.photos.isEmpty {
+            if visiblePhotos.isEmpty {
+                ContentUnavailableView {
+                    Label("没有符合筛选的照片", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text(model.phase == .loading ? "iOS 正在准备相机目录。" : "筛选范围为最近 \(CameraCatalog.recentPhotoLimit) 张。")
+                } actions: {
+                    Button("清除筛选", action: clearFilters)
+                        .buttonStyle(.bordered)
+                }
+            } else {
+                photoGrid(visiblePhotos, selectedIDs: selectedIDs)
+            }
+        } else if model.isCatalogIndexing {
+            ProgressView("正在整理最近照片")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.phase == .ready {
+            ContentUnavailableView(
+                "没有可导入的照片",
+                systemImage: "photo.on.rectangle",
+                description: Text("可导入 JPEG、HEIF 和尼康 NEF 文件。")
+            )
+        } else if model.phase == .loading {
+            catalogStatus
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.phase == .connecting {
+            ProgressView("正在打开相机会话")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if model.phase == .detected {
+            ContentUnavailableView {
+                Label("相机已识别", systemImage: "sdcard")
+            } description: {
+                Text("最多显示最近 \(CameraCatalog.recentPhotoLimit) 张可导入的照片。")
+            } actions: {
+                Button("查看最近 \(CameraCatalog.recentPhotoLimit) 张", action: model.camera.openSession)
+                    .buttonStyle(.borderedProminent)
+            }
+        } else {
+            ContentUnavailableView {
+                Label("相机图库不可用", systemImage: "camera")
+            } description: {
+                Text("连接相机后即可浏览存储卡。")
+            } actions: {
+                Button("前往连接", action: onShowConnection)
+                    .buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func photoGrid(_ photos: [CameraPhoto], selectedIDs: Set<String>) -> some View {
+        GeometryReader { geometry in
+            let gridWidth = max(0, geometry.size.width - 2 * gridSpacing)
+            let columnCount = horizontalSizeClass == .regular
+                ? max(1, Int((gridWidth + gridSpacing) / (density.regularMinimum + gridSpacing)))
+                : density.compactColumns
+            let layout = GalleryGridLayout(width: gridWidth, columns: columnCount, spacing: gridSpacing,
+                                           rightToLeft: layoutDirection == .rightToLeft)
+            let context = GallerySweepContext(layout: layout, viewportHeight: geometry.size.height, density: density,
+                                              dateFilter: dateFilter, formatFilter: formatFilter,
+                                              customDateRange: customDateRange, photos: photos)
+            let columns = Array(repeating: GridItem(.fixed(layout.cellSize), spacing: gridSpacing), count: columnCount)
+
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: gridSpacing) {
+                    ForEach(photos) { photo in
+                        CameraPhotoTile(
+                            photo: photo,
+                            isSelecting: isSelecting,
+                            isSelected: selectedIDs.contains(photo.id),
+                            canLoadThumbnail: model.canImportPhotos,
+                            loadThumbnail: model.thumbnail
+                        ) { thumbnail in
+                            if isSelecting {
+                                if sweepSelection == nil { model.toggleSelection(photo) }
+                            } else {
+                                preview = GalleryPreviewItem(photo: photo, thumbnail: thumbnail)
+                            }
+                        }
+                    }
+                }
+                .background {
+                    GallerySwipeRecognizer(
+                        isEnabled: isSelecting && model.importProgress == nil,
+                        canStart: { layout.index(at: $0, count: photos.count, isStart: true) != nil },
+                        onStart: { beginSweep(at: $0, in: context) },
+                        onMove: { moveSweep(to: $0, in: context) },
+                        onFinish: { finishSweep(commit: $0, in: context) }
+                    )
+                }
+                .padding(.horizontal, gridSpacing)
+                .padding(.top, gridSpacing)
+            }
+            .onChange(of: context) { _, _ in sweepSelection = nil }
+            .onDisappear { sweepSelection = nil }
+            .simultaneousGesture(MagnifyGesture().onEnded { value in
+                let levels = GalleryDensity.allCases
+                guard let current = levels.firstIndex(of: density) else { return }
+                if value.magnification > 1.2, current > 0 {
+                    density = levels[current - 1]
+                } else if value.magnification < 0.83, current + 1 < levels.count {
+                    density = levels[current + 1]
+                }
+            })
+        }
+    }
+
+    private func beginSweep(at point: CGPoint, in context: GallerySweepContext) {
+        guard isSelecting, model.importProgress == nil,
+              let index = context.layout.index(at: point, count: context.photos.count, isStart: true) else { return }
+        sweepSelection = GallerySweepSelection(context: context, originalIDs: model.selectedIDs,
+                                                anchor: index, endpoint: index)
+    }
+
+    private func moveSweep(to point: CGPoint, in context: GallerySweepContext) {
+        guard let selection = sweepSelection, selection.context == context,
+              let endpoint = context.layout.index(at: point, count: context.photos.count),
+              endpoint != selection.endpoint else { return }
+        sweepSelection?.endpoint = endpoint
+    }
+
+    private func finishSweep(commit: Bool, in context: GallerySweepContext) {
+        if commit, isSelecting, let selection = sweepSelection, selection.context == context {
+            model.commitSweepSelection(selection.selectedIDs, replacing: selection.originalIDs)
+        }
+        sweepSelection = nil
+    }
+
+    private func galleryMenu(visiblePhotos: [CameraPhoto], visibleSelectedCount: Int) -> some View {
+        Menu {
+            Section(hasFilters ? "筛选结果 · \(visiblePhotos.count) 张" : "相机存储卡 · \(visiblePhotos.count) 张") {
+                Menu {
+                    ForEach(GalleryDateFilter.allCases, id: \.self) { filter in
+                        Button {
+                            if filter == .custom {
+                                showsDateRange = true
+                            } else {
+                                dateFilter = filter
+                            }
+                        } label: {
+                            menuChoice(filter.rawValue, selected: dateFilter == filter)
+                        }
+                    }
+                } label: {
+                    Label(dateFilterTitle, systemImage: "calendar")
+                }
+
+                Menu {
+                    Button { formatFilter = nil } label: {
+                        menuChoice("全部格式", selected: formatFilter == nil)
+                    }
+
+                    ForEach([CameraPhotoFormat.jpeg, .heif, .nef], id: \.self) { format in
+                        Button { formatFilter = format } label: {
+                            menuChoice(format.rawValue, selected: formatFilter == format)
+                        }
+                    }
+                } label: {
+                    Label(formatFilter?.rawValue ?? "全部格式", systemImage: "doc")
+                }
+
+                if hasFilters {
+                    Button("清除筛选", systemImage: "xmark.circle", action: clearFilters)
+                }
+            }
+
+            Section {
+                Picker("缩略图大小", systemImage: "square.grid.3x3", selection: $density) {
+                    ForEach(GalleryDensity.allCases, id: \.self) { level in
+                        Text(level.rawValue).tag(level)
+                    }
+                }
+            }
+
+            if isSelecting && !visiblePhotos.isEmpty {
+                Section {
+                    if visibleSelectedCount == visiblePhotos.count {
+                        Button(hasFilters ? "取消当前选择" : "取消全选", systemImage: "circle") {
+                            model.deselectPhotos(visiblePhotos)
+                        }
+                    } else {
+                        Button(selectAllTitle, systemImage: "checkmark.circle") {
+                            model.selectPhotos(visiblePhotos)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("筛选与显示", systemImage: hasFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+        }
+        .accessibilityValue(hasFilters ? Text("已应用筛选") : Text("最近照片"))
+    }
+
+    private var dateFilterTitle: String {
+        guard dateFilter == .custom, let customDateRange else { return dateFilter.rawValue }
+        let start = customDateRange.lowerBound.formatted(date: .numeric, time: .omitted)
+        let end = customDateRange.upperBound.formatted(date: .numeric, time: .omitted)
+        return "\(start) 至 \(end)"
+    }
+
+    private var selectAllTitle: String {
+        if hasFilters { return "全选当前结果" }
+        return model.phase == .loading ? "选择已读取" : "全选"
+    }
+
+    @ViewBuilder
+    private func menuChoice(_ title: String, selected: Bool) -> some View {
         if selected {
             Label(title, systemImage: "checkmark")
         } else {
@@ -226,22 +343,6 @@ struct CameraGalleryView: View {
         formatFilter = nil
     }
 
-    private func gallerySummary(count: Int) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(hasFilters ? "筛选结果" : "相机存储卡")
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            Text(hasFilters ? "\(count) 张符合条件" : "\(count) 张照片")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            if dateFilter == .custom, let customDateRange {
-                Text("\(customDateRange.lowerBound.formatted(date: .numeric, time: .omitted)) 至 \(customDateRange.upperBound.formatted(date: .numeric, time: .omitted))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
     private var catalogStatus: some View {
         CameraCatalogProgressView(
             progress: model.catalogProgress,
@@ -250,112 +351,329 @@ struct CameraGalleryView: View {
         )
     }
 
-    private func selectionFooter(visiblePhotos: [CameraPhoto], visibleSelectedCount: Int) -> some View {
-        let hiddenCount = model.selectedIDs.count - visibleSelectedCount
-
-        return HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(model.selectedIDs.isEmpty ? (visiblePhotos.isEmpty ? "未选择照片" : "点按照片选取") : "已选 \(model.selectedIDs.count) 张")
-                    .font(.subheadline.weight(.semibold))
-                if hiddenCount > 0 {
-                    Text("其中 \(hiddenCount) 张不在当前筛选结果中")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                if !model.selectedIDs.isEmpty {
-                    if !model.canImportPhotos {
-                        Text("读卡完成后可导入")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    if visibleSelectedCount > 0 {
-                        Button(hasFilters ? "清除当前选择" : "清除选择") {
-                            model.deselectPhotos(visiblePhotos)
-                        }
-                        .font(.caption)
-                    }
-                }
-            }
-            Spacer(minLength: 0)
-            if model.canImportPhotos {
-                Button(action: model.importSelected) {
-                    Label(hiddenCount > 0 ? "导入 \(model.selectedIDs.count) 张" : "导入原图", systemImage: "arrow.down")
-                        .fixedSize()
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(model.selectedIDs.isEmpty)
-            }
+    @ViewBuilder
+    private func statusOverlay(hiddenSelectionCount: Int) -> some View {
+        if let progress = model.importProgress {
+            transferNotice(progress)
+                .padding(12)
+                .frame(maxWidth: 400)
+                .background(.regularMaterial, in: .rect(cornerRadius: 16))
+                .allowsHitTesting(false)
+        } else if model.phase == .loading && model.canBrowsePhotos {
+            catalogStatus
+                .padding(12)
+                .frame(maxWidth: 400)
+                .background(.regularMaterial, in: .rect(cornerRadius: 16))
+                .allowsHitTesting(false)
+        } else if completedImportNotice != nil {
+            recentImport
+        } else if isSelecting && hiddenSelectionCount > 0 {
+            Text("\(hiddenSelectionCount) 张已选照片不在当前筛选结果中")
+                .font(.footnote)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+                .allowsHitTesting(false)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.bar)
     }
 
-    private func transferFooter(_ progress: ImportProgress) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
+    private func transferNotice(_ progress: ImportProgress) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
                 Text(progress.savingToPhotos ? "正在保存到系统照片" : "正在导入原图")
-                    .font(.headline)
-                Spacer()
-                Text("\(progress.completed) / \(progress.total) 张")
+                    .fontWeight(.semibold)
+                Spacer(minLength: 8)
+                Text("\(progress.completed) / \(progress.total)")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
-            if let fileFraction = progress.fileFraction, !progress.savingToPhotos {
-                ProgressView(value: progress.fraction) {
-                    Text(progress.filename)
-                        .lineLimit(1)
-                } currentValueLabel: {
-                    Text("当前照片 \(fileFraction.formatted(.percent.precision(.fractionLength(0))))")
+            ProgressView(value: progress.fraction)
+            HStack {
+                Text(progress.filename)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let fileFraction = progress.fileFraction, !progress.savingToPhotos {
+                    let percentage = fileFraction.formatted(.percent.precision(.fractionLength(0)))
+                    Spacer(minLength: 8)
+                    Text(percentage)
                         .monospacedDigit()
+                        .accessibilityLabel("当前照片进度 \(percentage)")
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            } else {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text(progress.filename)
-                        .lineLimit(1)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
             }
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.bar)
+        .font(.subheadline)
+        .accessibilityElement(children: .combine)
     }
 
     private var recentImport: some View {
         let failures = model.importResults.filter { $0.file == nil }.count
-        let successes = model.importResults.count - failures
-        let photosSaves = model.importResults.filter(\.wasSavedToPhotos).count
-        let photosFailures = model.importResults.filter { $0.photosSaveError != nil }.count
-        let hasFailures = failures > 0 || photosFailures > 0
+        let localOnly = model.importResults.filter { $0.photosSaveError != nil }.count
+        let saved = model.importResults.count - failures - localOnly
+        let hasIssues = failures > 0 || localOnly > 0
 
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: hasFailures ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(hasFailures ? BridgePalette.alert : BridgePalette.success)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("最近一次导入")
-                    .font(.subheadline.weight(.semibold))
-                Text(failures == 0 ? "原图已导入 \(successes) 张" : "原图已导入 \(successes) 张，失败 \(failures) 张")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if photosSaves > 0 || photosFailures > 0 {
-                    Text(photosFailures == 0 ? "已存入系统照片 \(photosSaves) 张" : "系统照片已保存 \(photosSaves) 张，失败 \(photosFailures) 张")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        return Button {
+            completedImportNotice = nil
+            onShowImportResults()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: hasIssues ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(hasIssues ? BridgePalette.alert : BridgePalette.success)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("已存入系统照片 \(saved) 张")
+                        .font(.subheadline.weight(.semibold))
+                    if localOnly > 0 {
+                        Text("仅保存在影桥 \(localOnly) 张")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if failures > 0 {
+                        Text("下载失败 \(failures) 张")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                Spacer(minLength: 8)
+                Text("查看结果")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.tint)
             }
-            Spacer(minLength: 0)
-            Button("查看结果", action: onShowImportResults)
-                .font(.subheadline.weight(.semibold))
+            .padding(12)
+            .frame(maxWidth: 400)
+            .background(.regularMaterial, in: .rect(cornerRadius: 16))
         }
-        .padding(14)
-        .background(BridgePalette.card, in: RoundedRectangle(cornerRadius: 18))
+        .buttonStyle(.plain)
+    }
+}
+
+private enum GalleryDensity: String, CaseIterable {
+    case large = "大"
+    case standard = "标准"
+    case compact = "紧凑"
+
+    var compactColumns: Int {
+        switch self {
+        case .large: 3
+        case .standard: 4
+        case .compact: 5
+        }
+    }
+
+    var regularMinimum: CGFloat {
+        switch self {
+        case .large: 160
+        case .standard: 116
+        case .compact: 88
+        }
+    }
+}
+
+private struct GalleryGridLayout: Equatable {
+    let width: CGFloat
+    let columns: Int
+    let spacing: CGFloat
+    let rightToLeft: Bool
+
+    var cellSize: CGFloat {
+        max(0, (width - CGFloat(columns - 1) * spacing) / CGFloat(columns))
+    }
+
+    func index(at point: CGPoint, count: Int, isStart: Bool = false) -> Int? {
+        guard count > 0, cellSize > 0, point.x.isFinite, point.y.isFinite else { return nil }
+        let stride = cellSize + spacing
+        let rows = 1 + (count - 1) / columns
+        let height = CGFloat(rows) * stride - spacing
+        let x = rightToLeft ? width - point.x : point.x
+        let y = point.y
+
+        if isStart {
+            guard (0..<width).contains(x), (0..<height).contains(y) else { return nil }
+            let column = Int(x / stride)
+            let row = Int(y / stride)
+            let index = row * columns + column
+            guard index < count, x - CGFloat(column) * stride < cellSize,
+                  y - CGFloat(row) * stride < cellSize else { return nil }
+            return index
+        }
+
+        // Between tiles, use the closest row and column so a fast sweep does not leave gaps.
+        let column = min(columns - 1, Int((min(max(0, x), width) + spacing / 2) / stride))
+        let row = min(rows - 1, Int((min(max(0, y), height) + spacing / 2) / stride))
+        return min(row * columns + column, count - 1)
+    }
+}
+
+private struct GallerySweepContext: Equatable {
+    let layout: GalleryGridLayout
+    let viewportHeight: CGFloat
+    let density: GalleryDensity
+    let dateFilter: GalleryDateFilter
+    let formatFilter: CameraPhotoFormat?
+    let customDateRange: ClosedRange<Date>?
+    let photos: [CameraPhoto]
+}
+
+private struct GallerySweepSelection {
+    let context: GallerySweepContext
+    let originalIDs: Set<String>
+    let anchor: Int
+    var endpoint: Int
+
+    var selectedIDs: Set<String> {
+        let range = min(anchor, endpoint)...max(anchor, endpoint)
+        let sweptIDs = context.photos[range].lazy.map(\.id)
+        if originalIDs.contains(context.photos[anchor].id) {
+            return originalIDs.subtracting(sweptIDs)
+        }
+        return originalIDs.union(sweptIDs)
+    }
+}
+
+private struct GallerySwipeRecognizer: UIViewRepresentable {
+    let isEnabled: Bool
+    let canStart: (CGPoint) -> Bool
+    let onStart: (CGPoint) -> Void
+    let onMove: (CGPoint) -> Void
+    let onFinish: (Bool) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> AnchorView {
+        let anchor = AnchorView()
+        anchor.isUserInteractionEnabled = false
+        anchor.onHierarchyChange = { [weak coordinator = context.coordinator] view in
+            coordinator?.attach(to: view)
+        }
+        return anchor
+    }
+
+    func updateUIView(_ anchor: AnchorView, context: Context) {
+        context.coordinator.update(self)
+        context.coordinator.attach(to: anchor)
+    }
+
+    static func dismantleUIView(_ anchor: AnchorView, coordinator: Coordinator) {
+        anchor.onHierarchyChange = nil
+        coordinator.detach()
+    }
+
+    final class AnchorView: UIView {
+        var onHierarchyChange: ((AnchorView) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            onHierarchyChange?(self)
+        }
+
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            onHierarchyChange?(self)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        private var configuration: GallerySwipeRecognizer
+        private weak var anchor: AnchorView?
+        private weak var scrollView: UIScrollView?
+        private var startPoint: CGPoint?
+        private var isSweeping = false
+
+        private lazy var pan: UIPanGestureRecognizer = {
+            let recognizer = UIPanGestureRecognizer(target: self, action: #selector(panChanged(_:)))
+            recognizer.maximumNumberOfTouches = 1
+            recognizer.delegate = self
+            recognizer.isEnabled = configuration.isEnabled
+            return recognizer
+        }()
+
+        init(_ configuration: GallerySwipeRecognizer) {
+            self.configuration = configuration
+        }
+
+        func update(_ configuration: GallerySwipeRecognizer) {
+            self.configuration = configuration
+            if pan.isEnabled != configuration.isEnabled {
+                if !configuration.isEnabled {
+                    startPoint = nil
+                    isSweeping = false
+                }
+                pan.isEnabled = configuration.isEnabled
+            }
+        }
+
+        func attach(to anchor: AnchorView) {
+            var ancestor = anchor.superview
+            if anchor.window != nil {
+                while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            } else {
+                ancestor = nil
+            }
+            guard let scroll = ancestor as? UIScrollView else {
+                detach()
+                return
+            }
+            guard self.anchor !== anchor || scrollView !== scroll else { return }
+            detach()
+            self.anchor = anchor
+            scrollView = scroll
+            scroll.addGestureRecognizer(pan)
+        }
+
+        func detach() {
+            startPoint = nil
+            isSweeping = false
+            scrollView?.removeGestureRecognizer(pan)
+            scrollView = nil
+            anchor = nil
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            startPoint = nil
+            guard let anchor, configuration.isEnabled else { return false }
+            let movement = pan.translation(in: anchor)
+            guard abs(movement.x) > 1.2 * abs(movement.y) else { return false }
+            let location = pan.location(in: anchor)
+            let start = CGPoint(x: location.x - movement.x, y: location.y - movement.y)
+            guard configuration.canStart(start) else { return false }
+            startPoint = start
+            return true
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            // Once the sweep claims a horizontal drag, the scroll pan does not move the tiles under it.
+            otherGestureRecognizer === scrollView?.panGestureRecognizer
+        }
+
+        @objc private func panChanged(_ recognizer: UIPanGestureRecognizer) {
+            guard let anchor else { return }
+            switch recognizer.state {
+            case .began:
+                guard let startPoint else { return }
+                isSweeping = true
+                configuration.onStart(startPoint)
+                configuration.onMove(recognizer.location(in: anchor))
+            case .changed where isSweeping:
+                configuration.onMove(recognizer.location(in: anchor))
+            case .ended where isSweeping:
+                configuration.onMove(recognizer.location(in: anchor))
+                endSweep(commit: true)
+            case .cancelled, .failed:
+                endSweep(commit: false)
+            default:
+                break
+            }
+        }
+
+        private func endSweep(commit: Bool) {
+            startPoint = nil
+            guard isSweeping else { return }
+            isSweeping = false
+            configuration.onFinish(commit)
+        }
     }
 }
 
@@ -428,67 +746,135 @@ private struct GalleryDateRangeSheet: View {
     }
 }
 
+private struct GalleryPreviewItem: Identifiable {
+    let photo: CameraPhoto
+    let thumbnail: UIImage?
+    var id: String { photo.id }
+}
+
+private struct GalleryPhotoPreview: View {
+    @Environment(\.dismiss) private var dismiss
+    let item: GalleryPreviewItem
+    let canLoadThumbnail: Bool
+    let loadThumbnail: (CameraPhoto) async -> UIImage?
+    @State private var loadedThumbnail: UIImage?
+    @State private var finishedLoading = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Group {
+                    if let thumbnail = item.thumbnail ?? loadedThumbnail {
+                        Image(uiImage: thumbnail)
+                            .resizable()
+                            .scaledToFit()
+                            .accessibilityLabel(item.photo.filename)
+                    } else if canLoadThumbnail && !finishedLoading {
+                        ProgressView("正在读取缩略图")
+                    } else {
+                        ContentUnavailableView("缩略图不可用", systemImage: "photo")
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                VStack(spacing: 4) {
+                    Text(item.photo.filename)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                    Text(details)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.center)
+                .padding(16)
+            }
+            .background(Color(uiColor: .systemBackground))
+            .navigationTitle("缩略图预览")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .task(id: canLoadThumbnail) {
+            guard canLoadThumbnail, item.thumbnail == nil, loadedThumbnail == nil else { return }
+            let thumbnail = await loadThumbnail(item.photo)
+            guard !Task.isCancelled else { return }
+            loadedThumbnail = thumbnail
+            finishedLoading = true
+        }
+    }
+
+    private var details: String {
+        let size = ByteCountFormatter.string(fromByteCount: item.photo.size, countStyle: .file)
+        if let date = item.photo.date {
+            return "\(item.photo.format.rawValue) · \(size) · \(date.formatted(date: .abbreviated, time: .shortened))"
+        }
+        return "\(item.photo.format.rawValue) · \(size)"
+    }
+}
+
 private struct CameraPhotoTile: View {
     let photo: CameraPhoto
+    let isSelecting: Bool
     let isSelected: Bool
     let canLoadThumbnail: Bool
     let loadThumbnail: (CameraPhoto) async -> UIImage?
-    let onSelect: () -> Void
+    let onTap: (UIImage?) -> Void
     @State private var thumbnail: UIImage?
 
     var body: some View {
-        Button(action: onSelect) {
-            VStack(alignment: .leading, spacing: 5) {
-                Color.clear
-                    .aspectRatio(1, contentMode: .fit)
-                    .overlay {
-                        GeometryReader { geometry in
-                            if let thumbnail {
-                                Image(uiImage: thumbnail)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: geometry.size.width, height: geometry.size.height)
-                                    .clipped()
-                            } else {
-                                Image(systemName: "photo")
-                                    .font(.title2)
-                                    .foregroundStyle(.tertiary)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            }
+        Button {
+            onTap(thumbnail)
+        } label: {
+            Color(uiColor: .tertiarySystemFill)
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    GeometryReader { geometry in
+                        if let thumbnail {
+                            Image(uiImage: thumbnail)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                                .clipped()
+                        } else {
+                            Image(systemName: "photo")
+                                .font(.headline)
+                                .foregroundStyle(.tertiary)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
-                    .background(BridgePalette.card)
-                    .clipShape(.rect(cornerRadius: 12))
-                    .overlay(alignment: .topTrailing) {
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 22, weight: .medium))
-                            .foregroundStyle(isSelected ? BridgePalette.accent : .white.opacity(0.9))
-                            .padding(5)
-                            .background(.black.opacity(0.58), in: Circle())
-                            .padding(6)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if isSelecting {
+                        Text(photo.format.rawValue)
+                            .font(.caption2.weight(.semibold))
+                            .lineLimit(1)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 2)
+                            .background(.black.opacity(0.62), in: .rect(cornerRadius: 3))
+                            .padding(4)
                     }
-                    .overlay {
-                        if isSelected {
-                            RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(BridgePalette.accent, lineWidth: 2)
-                        }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if isSelecting && isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.title3)
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, Color.accentColor)
+                            .padding(4)
                     }
-                    .accessibilityHidden(true)
-
-                Text(photo.filename)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(photo.format.rawValue)
-                    .font(.caption2.weight(.medium).monospaced())
-                    .foregroundStyle(.secondary)
-            }
+                }
+                .clipped()
+                .accessibilityHidden(true)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(photo.filename))
-        .accessibilityValue(Text(isSelected ? "已选" : "未选"))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityLabel(Text("\(photo.filename)，\(photo.format.rawValue)"))
+        .accessibilityHint(isSelecting ? Text("更改选中状态") : Text("打开缩略图预览"))
+        .accessibilityAddTraits(isSelecting && isSelected ? .isSelected : [])
         .task(id: canLoadThumbnail ? photo.id : nil) {
             guard canLoadThumbnail, thumbnail == nil else { return }
             let image = await loadThumbnail(photo)

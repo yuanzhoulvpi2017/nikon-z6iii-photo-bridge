@@ -12,7 +12,7 @@ struct CameraParameterGrid: View {
     let onOpenSetting: (CameraControlSetting) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @AppStorage("control.hiddenParameters") private var hiddenParameters = ""
+    @AppStorage("control.hiddenParameters") private var hiddenParameters = Parameter.defaultHidden
     @State private var showAll = false
     @State private var isEditing = false
 
@@ -29,8 +29,14 @@ struct CameraParameterGrid: View {
 
     var body: some View {
         let hidden = hiddenIDs
-        let displayed = showAll ? Parameter.layout : Parameter.layout.filter { !hidden.contains($0.id) }
         let settings = Dictionary(uniqueKeysWithValues: controller.settings.map { ($0.id, $0) })
+        let mode = controller.details.first(where: { $0.id == "mode" })?.value
+        let available = Parameter.layout.filter { parameter in
+            if parameter.id == Parameter.exposureMode { return mode != nil && mode != "相机未返回" }
+            guard let setting = settings[parameter.id] else { return false }
+            return setting.value != "—"
+        }
+        let displayed = showAll ? available : available.filter { !hidden.contains($0.id) }
 
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
@@ -40,27 +46,23 @@ struct CameraParameterGrid: View {
 
                 Spacer(minLength: 0)
 
-                if !hidden.isEmpty {
-                    Button(showAll ? "按自定义显示" : "显示全部") { showAll.toggle() }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(ControlPalette.accent)
-                }
-
-                Button {
-                    isEditing = true
+                Menu {
+                    if available.contains(where: { hidden.contains($0.id) }) {
+                        Button(showAll ? "使用我的布局" : "显示全部", systemImage: "square.grid.3x3") {
+                            showAll.toggle()
+                        }
+                    }
+                    Button("选择常显参数", systemImage: "slider.horizontal.3") { isEditing = true }
                 } label: {
-                    Label("编辑", systemImage: "slider.horizontal.3")
+                    Label("显示选项", systemImage: "ellipsis.circle")
                         .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 32)
-                        .background(ControlPalette.raised, in: RoundedRectangle(cornerRadius: 9))
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("选择控制台显示的参数")
             }
 
             if displayed.isEmpty {
-                Text("点按编辑，选择要显示的参数。")
+                Text(available.isEmpty ? "相机暂未提供参数读数" : "可在显示选项中选择常显参数")
                     .font(.footnote)
                     .foregroundStyle(ControlPalette.secondary)
                     .padding(.vertical, 10)
@@ -68,8 +70,7 @@ struct CameraParameterGrid: View {
                 LazyVGrid(columns: columns, spacing: tileSpacing) {
                     ForEach(displayed) { parameter in
                         if parameter.id == Parameter.exposureMode {
-                            let mode = controller.details.first(where: { $0.id == "mode" })?.value ?? "—"
-                            tile(parameter, value: mode, indicator: mode == "—" ? nil : "lock.fill", writable: false)
+                            tile(parameter, value: mode ?? "—", indicator: "lock.fill", writable: false)
                                 .accessibilityHint("由机身拨盘决定")
                         } else if let setting = settings[parameter.id] {
                             Button {
@@ -79,8 +80,6 @@ struct CameraParameterGrid: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityHint(setting.canWrite ? "打开可用的参数选项" : "查看参数状态")
-                        } else {
-                            tile(parameter, value: "—", indicator: nil, writable: false)
                         }
                     }
                 }
@@ -89,14 +88,14 @@ struct CameraParameterGrid: View {
         .sheet(isPresented: $isEditing) {
             NavigationStack {
                 List {
-                    ForEach(Parameter.layout) { item in
+                    ForEach(available) { item in
                         Toggle(isOn: visibility(for: item.id)) {
                             Label(item.title, systemImage: item.symbol)
                         }
                     }
-                    if !hidden.isEmpty {
+                    if hiddenParameters != Parameter.defaultHidden {
                         Button("恢复默认显示") {
-                            hiddenParameters = ""
+                            hiddenParameters = Parameter.defaultHidden
                             showAll = false
                         }
                     }
@@ -171,6 +170,8 @@ struct CameraParameterGrid: View {
 
     private struct Parameter: Identifiable {
         static let exposureMode: UInt16 = 0
+        private static let pinned: Set<UInt16> = [0x500D, 0x5007, 0x500F, exposureMode, 0x5010, 0x500A]
+        static let defaultHidden = layout.map(\.id).filter { !pinned.contains($0) }.sorted().map(String.init).joined(separator: ",")
 
         let id: UInt16
         let title: String
@@ -178,7 +179,7 @@ struct CameraParameterGrid: View {
         var isNumeric = false
 
         static let layout: [Self] = [
-            .init(id: 0x500D, title: "快门", symbol: "timer", isNumeric: true),
+            .init(id: 0x500D, title: "快门速度", symbol: "timer", isNumeric: true),
             .init(id: 0x5007, title: "光圈", symbol: "camera.aperture", isNumeric: true),
             .init(id: 0x500F, title: "ISO", symbol: "camera.metering.center.weighted", isNumeric: true),
             .init(id: exposureMode, title: "拍摄模式", symbol: "dial.medium"),

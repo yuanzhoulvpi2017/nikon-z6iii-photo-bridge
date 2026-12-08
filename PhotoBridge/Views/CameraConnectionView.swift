@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CameraConnectionView: View {
     @ObservedObject var model: BridgeModel
+    @ObservedObject var controller: CameraControl
     let onBrowsePhotos: () -> Void
 
     var body: some View {
@@ -90,6 +91,12 @@ struct CameraConnectionView: View {
     @ViewBuilder
     private var connectionActions: some View {
         switch model.phase {
+        case .ready where controller.liveViewState.requiresReconnect:
+            Button(action: model.reconnect) {
+                Label("重新连接", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(BridgePrimaryButtonStyle())
+            .disabled(model.importProgress != nil)
         case .detected, .loading, .ready:
             VStack(alignment: .leading, spacing: 16) {
                 if model.phase == .loading {
@@ -101,7 +108,7 @@ struct CameraConnectionView: View {
                 }
 
                 Button(action: onBrowsePhotos) {
-                    Label("浏览照片", systemImage: "photo.on.rectangle")
+                    Label("打开图库", systemImage: "photo.on.rectangle")
                 }
                 .buttonStyle(BridgePrimaryButtonStyle())
 
@@ -137,7 +144,7 @@ struct CameraCatalogProgressView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let progress {
                 ProgressView(value: progress) {
-                    Text("正在读取相机存储卡")
+                    Text("iOS 正在准备相机目录")
                 } currentValueLabel: {
                     Text(progress.formatted(.percent.precision(.fractionLength(0))))
                         .monospacedDigit()
@@ -146,18 +153,18 @@ struct CameraCatalogProgressView: View {
                 HStack(spacing: 10) {
                     ProgressView()
                         .accessibilityHidden(true)
-                    Text("正在读取相机存储卡")
+                    Text("iOS 正在准备相机目录")
                 }
             }
 
             if photoCount > 0 {
-                Text("已读取 \(photoCount) 张照片")
+                Text("已识别 \(photoCount) 张最近照片")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             if isSlow {
-                Text("照片较多时读取需要更长时间，请保持连接。")
+                Text("目录进度暂未更新。可继续等待，或断开后重试。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -191,7 +198,7 @@ private extension CameraPhase {
         case .searching: "正在搜索"
         case .detected: "已识别相机"
         case .connecting: "正在连接"
-        case .loading: "正在读卡"
+        case .loading: "准备目录"
         case .ready: "已连接"
         case .disconnected: "已断开"
         case .failed: "连接失败"

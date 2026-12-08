@@ -35,9 +35,10 @@ final class CameraConnection: NSObject, ObservableObject {
     private var catalogUpdate: Task<Void, Never>?
     private var catalogMonitor: Task<Void, Never>?
     private var lastCatalogProgress = ContinuousClock.now
-    private var lastPhotoDelivery = ContinuousClock.now
+    private var latestCatalogFraction: Double?
     private var previewSnapshotCount = 0
     private var wantsCatalog = false
+    private var showsCatalogProgress = false
     private var needsCatalogReconciliation = true
     private let catalog = CameraCatalog()
     private let downloader = CameraDownload()
@@ -84,9 +85,27 @@ final class CameraConnection: NSObject, ObservableObject {
         }
     }
 
+    func setCatalogProgressVisible(_ visible: Bool) {
+        guard showsCatalogProgress != visible else { return }
+        showsCatalogProgress = visible
+        if visible {
+            catalogProgress = latestCatalogFraction
+        } else if catalogProgress != nil {
+            catalogProgress = nil
+        }
+    }
+
     func thumbnail(for photo: CameraPhoto) async -> UIImage? {
         guard phase == .ready, wantsCatalog else { return nil }
         return await catalog.thumbnail(for: photo)
+    }
+
+    func beginImport(_ photos: [CameraPhoto]) {
+        catalog.beginImport(photos)
+    }
+
+    func endImport() {
+        catalog.endImport()
     }
 
     func downloadOriginal(
@@ -236,29 +255,26 @@ final class CameraConnection: NSObject, ObservableObject {
     }
 
     private func beginCatalogLoading(on camera: ICCameraDevice) {
+        guard self.camera === camera, phase == .connecting else { return }
         phase = .loading
         errorMessage = nil
         lastCatalogProgress = .now
         reportCatalog("session open")
         catalogMonitor = Task { [weak self, weak camera] in
-            var sample = 0
             while !Task.isCancelled {
-                guard let camera, self?.sampleCatalog(on: camera, readPreview: sample.isMultiple(of: 3)) == true else { return }
-                sample += 1
+                guard let camera, self?.sampleCatalogProgress(on: camera) == true else { return }
                 try? await Task.sleep(for: .seconds(1))
             }
         }
     }
 
-    private func sampleCatalog(on camera: ICCameraDevice, readPreview: Bool) -> Bool {
+    private func sampleCatalogProgress(on camera: ICCameraDevice) -> Bool {
         guard self.camera === camera, phase == .loading else { return false }
         let progress = min(Double(camera.contentCatalogPercentCompleted) / 100, 0.99)
-        if progress > (catalogProgress ?? 0) {
-            catalogProgress = progress
+        if progress > (latestCatalogFraction ?? 0) {
+            latestCatalogFraction = progress
+            if showsCatalogProgress { catalogProgress = progress }
             lastCatalogProgress = .now
-        }
-        if wantsCatalog, readPreview, ContinuousClock.now - lastPhotoDelivery >= .seconds(3) {
-            readCatalogPreview(from: camera)
         }
         let slow = ContinuousClock.now - lastCatalogProgress >= .seconds(12)
         if isCatalogSlow != slow {
@@ -275,13 +291,14 @@ final class CameraConnection: NSObject, ObservableObject {
     }
 
     private func finishCatalog(on camera: ICCameraDevice) {
-        guard self.camera === camera, phase == .connecting || phase == .loading || phase == .ready else { return }
+        guard self.camera === camera, camera.hasOpenSession, phase == .connecting || phase == .loading else { return }
         openTimeout?.cancel()
         openTimeout = nil
         catalogMonitor?.cancel()
         catalogMonitor = nil
         useOriginalMediaIfAvailable(on: camera)
-        catalogProgress = 1
+        latestCatalogFraction = 1
+        if showsCatalogProgress { catalogProgress = 1 }
         isCatalogSlow = false
         errorMessage = nil
         needsCatalogReconciliation = true
@@ -319,10 +336,10 @@ final class CameraConnection: NSObject, ObservableObject {
         catalogUpdate = nil
         needsCatalogReconciliation = true
         isCatalogIndexing = false
-        catalogProgress = nil
+        latestCatalogFraction = nil
+        if catalogProgress != nil { catalogProgress = nil }
         isCatalogSlow = false
         previewSnapshotCount = 0
-        lastPhotoDelivery = .now
         catalog.reset()
         photos.removeAll()
         downloader.cancelForDisconnection()
@@ -364,6 +381,7 @@ final class CameraConnection: NSObject, ObservableObject {
 
     private func removeCamera(_ device: ICDevice) {
         if camera === device {
+            reportCatalog("USB camera removed")
             detachCamera(closeSession: false)
             phase = .disconnected
             errorMessage = "USB 相机已断开。重新插入数据线后会自动尝试连接。"
@@ -372,13 +390,12 @@ final class CameraConnection: NSObject, ObservableObject {
 
     private func receiveCatalogItems(_ items: [ICCameraItem], from camera: ICCameraDevice) {
         guard self.camera === camera else { return }
-        lastPhotoDelivery = .now
-        lastCatalogProgress = lastPhotoDelivery
+        lastCatalogProgress = .now
         guard wantsCatalog else {
             needsCatalogReconciliation = true
             return
         }
-        if catalog.merge(items) { scheduleCatalogUpdate(for: camera) }
+        if catalog.merge(items, from: camera) { scheduleCatalogUpdate(for: camera) }
     }
 
     private func refreshCatalogAfterEdit(on camera: ICCameraDevice) {
@@ -410,7 +427,7 @@ final class CameraConnection: NSObject, ObservableObject {
         #if DEBUG
         let mode = ProcessInfo.processInfo.environment["PHOTO_BRIDGE_LOG_CATALOG"]
         guard mode == "1" || mode == "observe" else { return }
-        let percent = catalogProgress.map { Int(($0 * 100).rounded()) } ?? 0
+        let percent = latestCatalogFraction.map { Int(($0 * 100).rounded()) } ?? 0
         FileHandle.standardError.write(Data("PhotoBridge catalog \(event): \(percent)% / \(photos.count) photos\n".utf8))
         #endif
     }
@@ -454,9 +471,15 @@ extension CameraConnection: ICCameraDeviceDelegate {
 
     nonisolated func device(_ device: ICDevice, didCloseSessionWithError error: (any Error)?) {
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.camera === device else { return }
+            guard let self, let camera = self.camera, camera === device, !camera.hasOpenSession else { return }
+            self.reportCatalog("session closed by system")
             if let error {
                 self.failSession(Self.describe(error, operation: "相机会话已结束"))
+            } else if self.browser?.devices?.contains(where: { $0 === device }) == true {
+                self.detachCamera(closeSession: false)
+                self.camera = camera
+                self.phase = .detected
+                self.errorMessage = "USB 相机仍已连接。可重新准备拍摄或读取存储卡。"
             } else {
                 self.removeCamera(device)
             }

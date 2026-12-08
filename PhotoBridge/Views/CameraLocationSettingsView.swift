@@ -3,31 +3,20 @@ import UIKit
 
 struct CameraLocationSettingsView: View {
     @ObservedObject var sync: CameraLocationSync
-    @ObservedObject var camera: CameraConnection
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         List {
             Section {
-                LabeledContent("USB 控制", value: usbTitle)
-                LabeledContent("蓝牙定位", value: bluetoothTitle)
-                if let name = sync.selectedCameraName {
-                    LabeledContent("蓝牙相机", value: name)
-                }
-                bluetoothActions
-            } footer: {
-                Text("首次连接时，在 Z6III 的「网络菜单 → 连接至智能设备 → 配对（蓝牙）」选择「开始配对」。在影桥和之后的系统配对列表中选择同一台相机，并在手机和相机上确认配对码。")
-            }
-
-            Section {
                 Toggle("发送拍摄位置", isOn: Binding(
                     get: { sync.isEnabled },
                     set: sync.setEnabled
                 ))
-                .disabled(!sync.isLinkReady && !sync.isEnabled)
 
-                Label(locationTitle, systemImage: sync.hasRecentDelivery ? "checkmark.circle.fill" : "location")
-                    .foregroundStyle(sync.hasRecentDelivery ? BridgePalette.success : .secondary)
+                if sync.isEnabled {
+                    Label(locationTitle, systemImage: sync.hasRecentDelivery ? "checkmark.circle.fill" : "location")
+                        .foregroundStyle(sync.hasRecentDelivery ? BridgePalette.success : .secondary)
+                }
 
                 if let lastDeliveryAt = sync.lastDeliveryAt {
                     LabeledContent("上次蓝牙写入") {
@@ -40,10 +29,26 @@ struct CameraLocationSettingsView: View {
                     Button("打开系统设置", systemImage: "gearshape", action: openAppSettings)
                 }
             } footer: {
-                Text("影桥在前台将近期定位发给所选相机。拍摄后可在机身的照片信息中查看是否记录了位置。")
+                Text("相机蓝牙就绪且定位已授权后，影桥会在前台发送位置。")
+            }
+
+            Section {
+                LabeledContent("连接状态", value: bluetoothTitle)
+                if let name = sync.selectedCameraName {
+                    LabeledContent("相机", value: name)
+                }
+                bluetoothActions
+            } header: {
+                Text("相机蓝牙")
+            } footer: {
+                if !sync.isLinkReady {
+                    Text("首次连接时，在机身选择「连接至智能设备 → 配对（蓝牙）→ 开始配对」。如果接着 USB 时无法开启蓝牙，请在传输结束后拔线再试。")
+                }
             }
         }
         .listStyle(.insetGrouped)
+        .navigationTitle("拍摄位置同步")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     @ViewBuilder
@@ -60,25 +65,16 @@ struct CameraLocationSettingsView: View {
                     Label(device.name, systemImage: "camera")
                 }
             }
-            Button("停止搜索", action: sync.disconnectCamera)
+            Button("停止搜索", action: sync.cancelConnection)
         case .connecting:
             ProgressView("正在连接相机蓝牙")
-            Button("取消连接", action: sync.disconnectCamera)
+            Button("取消连接", action: sync.cancelConnection)
         case .ready:
             Button("断开蓝牙定位", action: sync.disconnectCamera)
         case let .failed(reason):
             Text(reason).foregroundStyle(BridgePalette.alert)
             Button("重新搜索", systemImage: "arrow.clockwise", action: sync.beginDiscovery)
             Button("打开系统设置", systemImage: "gearshape", action: openAppSettings)
-        }
-    }
-
-    private var usbTitle: String {
-        switch camera.phase {
-        case .ready: "已就绪"
-        case .detected: "已识别，控制会话未开启"
-        case .connecting, .loading: "正在准备"
-        default: "未就绪"
         }
     }
 
@@ -96,6 +92,7 @@ struct CameraLocationSettingsView: View {
         switch sync.status {
         case .off: "定位同步已关闭"
         case .paused: "定位同步已暂停"
+        case .waitingForCamera where sync.linkState == .idle: "请在下方搜索并连接相机蓝牙"
         case .waitingForCamera: "等待相机蓝牙就绪"
         case .requestingPermission: "等待定位授权"
         case .locationPermissionRequired: "请允许影桥在使用期间访问位置"

@@ -29,7 +29,7 @@ final class CameraLocationSync: NSObject, ObservableObject {
     private let locationManager = CLLocationManager()
     private var subscriptions = Set<AnyCancellable>()
     private var isSceneActive = false
-    private var hasRequestedPermission = false
+    private var isRequestingPermission = false
     private var updateTask: Task<Void, Never>?
     private var generation = UUID()
     private var latestLocation: CLLocation?
@@ -69,20 +69,22 @@ final class CameraLocationSync: NSObject, ObservableObject {
     }
 
     func beginDiscovery() {
-        setEnabled(false)
         selectedCameraName = nil
         link.scan()
     }
 
     func connect(to id: UUID) {
         guard let device = devices.first(where: { $0.id == id }) else { return }
-        setEnabled(false)
         selectedCameraName = device.name
         link.connect(to: id)
     }
 
     func disconnectCamera() {
         setEnabled(false)
+        cancelConnection()
+    }
+
+    func cancelConnection() {
         selectedCameraName = nil
         link.stop()
     }
@@ -101,6 +103,9 @@ final class CameraLocationSync: NSObject, ObservableObject {
     }
 
     private func refreshLocationSession() {
+        let authorization = locationManager.authorizationStatus
+        if authorization != .notDetermined { isRequestingPermission = false }
+
         guard isEnabled else {
             stopLocationUpdates()
             updateStatus(.off)
@@ -117,11 +122,12 @@ final class CameraLocationSync: NSObject, ObservableObject {
             return
         }
 
-        switch locationManager.authorizationStatus {
+        switch authorization {
         case .notDetermined:
+            stopLocationUpdates()
             updateStatus(.requestingPermission)
-            if !hasRequestedPermission {
-                hasRequestedPermission = true
+            if !isRequestingPermission {
+                isRequestingPermission = true
                 locationManager.requestWhenInUseAuthorization()
             }
         case .authorizedWhenInUse, .authorizedAlways:

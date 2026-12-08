@@ -9,6 +9,37 @@ enum CameraControlPhase: Equatable {
     case failed
 }
 
+enum CameraLiveViewState: Equatable {
+    case idle
+    case starting
+    case waitingForFrame
+    case streaming
+    case stopping
+    case failed(String, requiresReconnect: Bool)
+
+    var requiresReconnect: Bool {
+        if case .failed(_, requiresReconnect: true) = self { return true }
+        return false
+    }
+}
+
+enum MovieRecordingState: Equatable {
+    case idle
+    case starting
+    case recording
+    case stopping
+    case uncertain(String)
+
+    var canStop: Bool {
+        switch self {
+        case .recording, .uncertain: true
+        default: false
+        }
+    }
+
+    var blocksClose: Bool { self != .idle }
+}
+
 struct CameraControlDetail: Identifiable {
     let id: String
     let title: String
@@ -47,8 +78,25 @@ final class CameraControl: ObservableObject {
     @Published private(set) var canAutofocus = false
     @Published private(set) var canLiveView = false
     @Published private(set) var isLiveViewOn = false
+    @Published private(set) var liveViewState: CameraLiveViewState = .idle
     @Published private(set) var liveViewFrame: UIImage?
     @Published private(set) var countdownRemaining: Int?
+    @Published private(set) var isMovieMonitorActive = false
+    @Published private(set) var movieRecordingState: MovieRecordingState = .idle
+
+    var canMonitorMovies: Bool {
+        guard phase == .ready, canLiveView, let deviceInfo else { return false }
+        let model = deviceInfo.model.uppercased().filter { $0.isLetter || $0.isNumber }
+        guard ["Z6III", "Z63", "NIKONZ6III", "NIKONZ63", "NIKONDSCZ6III", "NIKONDSCZ63"].contains(model) else {
+            return false
+        }
+        return Set([Operation.nikonApplicationMode, Operation.nikonStartMovie, Operation.nikonStopMovie])
+            .isSubset(of: deviceInfo.operations)
+    }
+
+    var canStartMovieRecording: Bool {
+        canMonitorMovies && isMovieMonitorActive && liveViewState == .streaming && movieRecordingState == .idle && !isBusy
+    }
 
     private enum Operation {
         static let getDeviceInfo: UInt16 = 0x1001
@@ -56,14 +104,19 @@ final class CameraControl: ObservableObject {
         static let getStorageInfo: UInt16 = 0x1005
         static let initiateCapture: UInt16 = 0x100E
         static let getPropertyDescriptor: UInt16 = 0x1014
+        static let getPropertyValue: UInt16 = 0x1015
         static let setProperty: UInt16 = 0x1016
         static let nikonAutofocus: UInt16 = 0x90C1
+        static let nikonDeviceReady: UInt16 = 0x90C8
         static let nikonStartLiveView: UInt16 = 0x9201
         static let nikonStopLiveView: UInt16 = 0x9202
         static let nikonLiveViewFrame: UInt16 = 0x9203
         static let nikonCaptureToCard: UInt16 = 0x9207
         static let nikonStorageIDs: UInt16 = 0x9209
+        static let nikonStartMovie: UInt16 = 0x920A
+        static let nikonStopMovie: UInt16 = 0x920B
         static let nikonLiveViewFrameEx: UInt16 = 0x9428
+        static let nikonApplicationMode: UInt16 = 0x9435
         static let nikonVendorCodes: UInt16 = 0x9439
         static let nikonGetPropertyDescriptorEx: UInt16 = 0x943A
         static let nikonSetPropertyEx: UInt16 = 0x943C
@@ -82,10 +135,14 @@ final class CameraControl: ObservableObject {
     private var settingBindings: [UInt16: SettingBinding] = [:]
     private var lastOptionID = 0
     private var countdownID: UUID?
-    private var wantsLiveView = false
     private var liveViewFrameOperation = Operation.nikonLiveViewFrame
     private var liveViewTask: Task<Void, Never>?
     private var frameRequest: Task<Data, Error>?
+    private var isPreparingMovieMonitor = false
+    private var hasEnteredMovieApplicationMode = false
+    private var canReadMovieProhibition = false
+    private var waitingForMovieRecordingFlagToClear = false
+    private static let movieRecordProhibition: UInt16 = 0xD0A4
 
     init(connection: CameraConnection) {
         self.connection = connection
@@ -94,7 +151,6 @@ final class CameraControl: ObservableObject {
     func disconnect() {
         generation = UUID()
         cancelCountdown()
-        wantsLiveView = false
         liveViewTask?.cancel()
         liveViewTask = nil
         frameRequest?.cancel()
@@ -109,6 +165,15 @@ final class CameraControl: ObservableObject {
         canLiveView = false
         isLiveViewOn = false
         liveViewFrame = nil
+        liveViewState = .idle
+        isPreparingMovieMonitor = false
+        hasEnteredMovieApplicationMode = false
+        canReadMovieProhibition = false
+        waitingForMovieRecordingFlagToClear = false
+        if movieRecordingState.blocksClose {
+            movieRecordingState = .uncertain("USB 已断开。请检查相机，若仍在录制，请用机身停止。")
+        }
+        isMovieMonitorActive = movieRecordingState.blocksClose
         errorMessage = nil
         settings = []
         details = []
@@ -148,6 +213,8 @@ final class CameraControl: ObservableObject {
             ]
             storage = cards
             let operations = info.operations
+            canReadMovieProhibition = operations.contains(Operation.getPropertyValue)
+                && properties.contains(UInt32(Self.movieRecordProhibition))
             canCapture = operations.contains(Operation.initiateCapture) || (isNikon && operations.contains(Operation.nikonCaptureToCard))
             canAutofocus = isNikon && operations.contains(Operation.nikonAutofocus)
             liveViewFrameOperation = operations.contains(Operation.nikonLiveViewFrameEx) ? Operation.nikonLiveViewFrameEx : Operation.nikonLiveViewFrame
@@ -224,8 +291,10 @@ final class CameraControl: ObservableObject {
         }
     }
 
-    func capture(after seconds: Int = 0) async {
-        guard phase == .ready, canCapture, let info = deviceInfo, let session = beginOperation() else { return }
+    @discardableResult
+    func capture(after seconds: Int = 0) async -> Bool {
+        guard phase == .ready, canCapture, !isMovieMonitorActive,
+              let info = deviceInfo, let session = beginOperation() else { return false }
         defer {
             if session == generation { cancelCountdown() }
             finishOperation(session)
@@ -238,14 +307,14 @@ final class CameraControl: ObservableObject {
             if delay > 0 {
                 for second in stride(from: delay, through: 1, by: -1) {
                     try checkSession(session)
-                    guard countdownID == countdown else { return }
+                    guard countdownID == countdown else { return false }
                     countdownRemaining = second
                     try await Task.sleep(for: .seconds(1))
                 }
             }
             _ = await frameRequest?.result
             try checkSession(session)
-            guard countdownID == countdown else { return }
+            guard countdownID == countdown else { return false }
             countdownRemaining = nil
 
             if info.manufacturer.localizedCaseInsensitiveContains("Nikon"), info.operations.contains(Operation.nikonCaptureToCard) {
@@ -255,10 +324,12 @@ final class CameraControl: ObservableObject {
             } else {
                 _ = try await send(Operation.initiateCapture, parameters: [0, 0], session: session)
             }
+            return true
         } catch is CancellationError {
-            return
+            return false
         } catch {
             if session == generation { errorMessage = "快门释放失败。\(error.localizedDescription)" }
+            return false
         }
     }
 
@@ -281,76 +352,289 @@ final class CameraControl: ObservableObject {
     }
 
     func startLiveView() async {
-        guard phase == .ready, canLiveView, !isLiveViewOn, let session = beginOperation() else { return }
+        await openLiveView(forMovieMonitor: false)
+    }
+
+    private func openLiveView(forMovieMonitor: Bool) async {
+        guard isMovieMonitorActive == forMovieMonitor,
+              hasEnteredMovieApplicationMode == forMovieMonitor else { return }
+        switch liveViewState {
+        case .idle, .failed(_, requiresReconnect: false): break
+        default: return
+        }
+        guard phase == .ready, canLiveView, let session = beginOperation() else { return }
         defer { finishOperation(session) }
-        wantsLiveView = true
+        liveViewState = .starting
 
         do {
             _ = try await send(Operation.nikonStartLiveView, session: session)
+            try checkSession(session)
             isLiveViewOn = true
-            if wantsLiveView {
-                liveViewTask = Task { [weak self] in await self?.receiveLiveViewFrames(session: session) }
+            guard liveViewState == .starting else { return }
+            liveViewState = .waitingForFrame
+            let waitForReady = forMovieMonitor && deviceInfo?.operations.contains(Operation.nikonDeviceReady) == true
+            liveViewTask = Task { [weak self] in
+                await self?.receiveLiveViewFrames(session: session, waitForReady: waitForReady)
             }
-        } catch is CancellationError {
-            if session == generation { wantsLiveView = false }
         } catch {
-            if session == generation {
-                wantsLiveView = false
-                errorMessage = "无法开启实时取景。\(error.localizedDescription)"
-            }
+            guard session == generation else { return }
+            liveViewState = .failed(
+                "无法开启实时取景。\(error.localizedDescription)",
+                requiresReconnect: Self.requiresReconnectAfterStartError(error)
+            )
         }
+    }
+
+    func stopStillLiveView() async {
+        guard !isMovieMonitorActive else { return }
+        await closeLiveView()
     }
 
     func stopLiveView() async {
-        guard wantsLiveView || isLiveViewOn else { return }
-        wantsLiveView = false
+        await stopStillLiveView()
+    }
+
+    func prepareMovieMonitor() async {
+        guard canMonitorMovies, !isPreparingMovieMonitor, !movieRecordingState.blocksClose else { return }
         let session = generation
-        while isBusy && session == generation {
-            do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+        let isTakingOver = !isMovieMonitorActive
+        isMovieMonitorActive = true
+        isPreparingMovieMonitor = true
+        defer {
+            if session == generation { isPreparingMovieMonitor = false }
         }
-        guard session == generation, isLiveViewOn, let operationSession = beginOperation() else { return }
-        defer { finishOperation(operationSession) }
-        _ = await frameRequest?.result
+
+        // The still view can be closing its own stream while the monitor is presented.
+        if isTakingOver {
+            await closeLiveView()
+        } else if case .failed = liveViewState {
+            await closeLiveView()
+        }
 
         do {
-            _ = try await send(Operation.nikonStopLiveView, session: operationSession)
-            isLiveViewOn = false
-            liveViewFrame = nil
-            liveViewTask = nil
-        } catch is CancellationError {
-            return
+            while liveViewState == .stopping && session == generation {
+                try await Task.sleep(for: .milliseconds(80))
+            }
+            try checkSession(session)
+            guard isMovieMonitorActive else { return }
+            if !hasEnteredMovieApplicationMode {
+                guard let operationSession = beginOperation() else { return }
+                defer { finishOperation(operationSession) }
+                _ = try await send(Operation.nikonApplicationMode, parameters: [1], session: operationSession)
+                try checkSession(operationSession)
+                hasEnteredMovieApplicationMode = true
+            }
+            await openLiveView(forMovieMonitor: true)
         } catch {
-            if session == generation { errorMessage = "无法关闭实时取景。\(error.localizedDescription)" }
+            guard session == generation, isMovieMonitorActive else { return }
+            errorMessage = "无法准备视频监看。\(error.localizedDescription)"
         }
     }
 
-    private func receiveLiveViewFrames(session: UUID) async {
-        var failures = 0
-        while session == generation, wantsLiveView, isLiveViewOn, !Task.isCancelled {
+    func startMovieRecording() async {
+        guard canStartMovieRecording, let session = beginOperation() else { return }
+        defer { finishOperation(session) }
+
+        do {
+            let pendingFrame = await frameRequest?.result
+            try checkSession(session)
+            if case let .success(data)? = pendingFrame { observeMovieRecording(in: data) }
+            guard isMovieMonitorActive, liveViewState == .streaming, movieRecordingState == .idle else { return }
+            if canReadMovieProhibition {
+                let response = try await send(Operation.getPropertyValue, parameters: [UInt32(Self.movieRecordProhibition)], session: session)
+                var reader = PTPDataReader(response)
+                guard response.count == 4 else { throw PTPError.malformedData }
+                let restrictions = try reader.read(UInt32.self)
+                guard restrictions == 0 else { throw ControlError.movieRecordingProhibited(restrictions) }
+            }
+            guard isMovieMonitorActive, movieRecordingState == .idle else { return }
+            movieRecordingState = .starting
+            _ = try await send(Operation.nikonStartMovie, session: session)
+            try checkSession(session)
+            movieRecordingState = .recording
+        } catch {
+            guard session == generation else { return }
+            let message = "无法确认开始录制。\(error.localizedDescription)"
+            switch error as? PTPError {
+            case .response, .busy, .invalidCommand:
+                movieRecordingState = .idle
+            default:
+                if movieRecordingState == .starting { movieRecordingState = .uncertain(message) }
+            }
+            errorMessage = message
+        }
+    }
+
+    func stopMovieRecording() async {
+        guard isMovieMonitorActive, canMonitorMovies, movieRecordingState.canStop,
+              let session = beginOperation(allowFailedPreview: true) else { return }
+        defer { finishOperation(session) }
+        movieRecordingState = .stopping
+
+        do {
+            _ = await frameRequest?.result
+            _ = try await send(Operation.nikonStopMovie, session: session)
+            try checkSession(session)
+            waitingForMovieRecordingFlagToClear = true
+            movieRecordingState = .idle
+            if case let .failed(reason, requiresReconnect: true) = liveViewState {
+                liveViewState = .failed(reason, requiresReconnect: false)
+            }
+        } catch {
+            guard session == generation else { return }
+            let message = "无法确认停止录制。\(error.localizedDescription)"
+            movieRecordingState = .uncertain(message)
+            errorMessage = message
+        }
+    }
+
+    func closeMovieMonitor() async {
+        guard isMovieMonitorActive, !movieRecordingState.blocksClose else { return }
+        let session = generation
+        let pendingFrame = await frameRequest?.result
+        guard session == generation, isMovieMonitorActive else { return }
+        if case let .success(data)? = pendingFrame { observeMovieRecording(in: data) }
+        guard !movieRecordingState.blocksClose else { return }
+        isMovieMonitorActive = false
+        await closeLiveView()
+
+        do {
+            while isPreparingMovieMonitor && session == generation {
+                try await Task.sleep(for: .milliseconds(80))
+            }
+            try checkSession(session)
+            guard hasEnteredMovieApplicationMode, !isMovieMonitorActive, !isLiveViewOn,
+                  let operationSession = beginOperation() else { return }
+            defer { finishOperation(operationSession) }
+            _ = try await send(Operation.nikonApplicationMode, parameters: [0], session: operationSession)
+            try checkSession(operationSession)
+            hasEnteredMovieApplicationMode = false
+        } catch {
+            guard session == generation else { return }
+            let message = "无法退出视频监看模式。请重新连接相机。\(error.localizedDescription)"
+            liveViewState = .failed(message, requiresReconnect: true)
+            errorMessage = message
+        }
+    }
+
+    func confirmMovieStoppedOnCamera() {
+        guard connection.phase != .ready, case .uncertain = movieRecordingState else { return }
+        movieRecordingState = .idle
+        isMovieMonitorActive = false
+    }
+
+    private func closeLiveView(after failure: String? = nil) async {
+        switch liveViewState {
+        case .starting, .waitingForFrame, .streaming: break
+        case .failed(_, requiresReconnect: false) where isLiveViewOn: break
+        default: return
+        }
+        liveViewState = .stopping
+        liveViewFrame = nil
+        liveViewTask?.cancel()
+        liveViewTask = nil
+        let session = generation
+
+        do {
+            while isBusy && session == generation {
+                try await Task.sleep(for: .milliseconds(80))
+            }
+            guard session == generation, liveViewState == .stopping,
+                  isLiveViewOn, let operationSession = beginOperation() else { return }
+            defer { finishOperation(operationSession) }
+            _ = await frameRequest?.result
+            try checkSession(operationSession)
+            frameRequest = nil
+            _ = try await send(Operation.nikonStopLiveView, session: operationSession)
+            try checkSession(operationSession)
+            isLiveViewOn = false
+            liveViewState = failure.map { .failed($0, requiresReconnect: false) } ?? .idle
+        } catch {
+            guard session == generation else { return }
+            let message = failure ?? "无法关闭实时取景。\(error.localizedDescription)"
+            liveViewState = .failed(message, requiresReconnect: true)
+        }
+    }
+
+    private func receiveLiveViewFrames(session: UUID, waitForReady: Bool) async {
+        let clock = ContinuousClock()
+        var firstFailure: ContinuousClock.Instant?
+        var waitingForDevice = waitForReady
+        while session == generation, !Task.isCancelled {
             if !isBusy {
-                let request = Task { try await send(liveViewFrameOperation, session: session) }
+                let operation = waitingForDevice ? Operation.nikonDeviceReady : liveViewFrameOperation
+                let request = Task { try await send(operation, session: session) }
                 frameRequest = request
                 let result = await request.result
-                guard session == generation else { return }
+                guard session == generation, !Task.isCancelled else { return }
                 frameRequest = nil
-                guard wantsLiveView, !Task.isCancelled else { return }
                 do {
                     let data = try result.get()
-                    guard let frame = Self.liveImage(from: data) else { throw ControlError.liveFrameInvalid }
-                    liveViewFrame = frame
-                    failures = 0
+                    if waitingForDevice {
+                        waitingForDevice = false
+                    } else {
+                        guard let frame = Self.liveImage(from: data) else { throw ControlError.liveFrameInvalid }
+                        liveViewFrame = frame
+                        if liveViewState == .waitingForFrame { liveViewState = .streaming }
+                        if operation == Operation.nikonLiveViewFrameEx { observeMovieRecording(in: data) }
+                    }
+                    firstFailure = nil
                 } catch is CancellationError {
                     return
                 } catch {
-                    failures += 1
-                    if failures >= 8 {
-                        await stopLiveView()
-                        if session == generation { errorMessage = "实时取景画面中断。\(error.localizedDescription)" }
+                    let now = clock.now
+                    if firstFailure == nil { firstFailure = now }
+                    let failedForTooLong = firstFailure.map { $0.duration(to: now) >= .seconds(3) } ?? false
+                    if failedForTooLong || Self.hasUnresolvedTransport(error) {
+                        let message = liveViewFrame == nil ? "未收到尼康取景画面。" : "实时取景画面中断。"
+                        // The frame task is closing the session, so it must not cancel itself.
+                        liveViewTask = nil
+                        if movieRecordingState.blocksClose {
+                            liveViewFrame = nil
+                            liveViewState = .failed(message + error.localizedDescription, requiresReconnect: Self.hasUnresolvedTransport(error))
+                        } else {
+                            await closeLiveView(after: message + error.localizedDescription)
+                        }
                         return
                     }
                 }
+            } else {
+                firstFailure = nil
             }
-            do { try await Task.sleep(for: .milliseconds(failures > 0 ? 250 : 125)) } catch { return }
+            do { try await Task.sleep(for: .milliseconds(firstFailure == nil ? 125 : 250)) } catch { return }
+        }
+    }
+
+    private func observeMovieRecording(in data: Data) {
+        guard isMovieMonitorActive, liveViewFrameOperation == Operation.nikonLiveViewFrameEx,
+              data.count >= 1027 else { return }
+        let offset = data.startIndex
+        guard data[offset + 1024] == 0xFF, data[offset + 1025] == 0xD8,
+              data[offset + 1026] == 0xFF else { return }
+
+        switch data[offset + 828] {
+        case 0:
+            waitingForMovieRecordingFlagToClear = false
+        case 1 where !waitingForMovieRecordingFlagToClear:
+            switch movieRecordingState {
+            case .idle, .uncertain: movieRecordingState = .recording
+            default: break
+            }
+        default:
+            break
+        }
+    }
+
+    private static func requiresReconnectAfterStartError(_ error: any Error) -> Bool {
+        if error is CancellationError { return true }
+        if case .malformedData = error as? PTPError { return true }
+        return hasUnresolvedTransport(error)
+    }
+
+    private static func hasUnresolvedTransport(_ error: any Error) -> Bool {
+        switch error as? PTPError {
+        case .timedOut, .busy, .disconnected, .response(0x2003): return true
+        default: return false
         }
     }
 
@@ -490,8 +774,8 @@ final class CameraControl: ObservableObject {
         return "当前机身状态仅允许读取。"
     }
 
-    private func beginOperation() -> UUID? {
-        guard !isBusy else { return nil }
+    private func beginOperation(allowFailedPreview: Bool = false) -> UUID? {
+        guard !isBusy, allowFailedPreview || !liveViewState.requiresReconnect else { return nil }
         isBusy = true
         errorMessage = nil
         return generation
@@ -548,6 +832,7 @@ final class CameraControl: ObservableObject {
         case settingChanged
         case readbackMismatch
         case liveFrameInvalid
+        case movieRecordingProhibited(UInt32)
 
         var errorDescription: String? {
             switch self {
@@ -555,6 +840,8 @@ final class CameraControl: ObservableObject {
             case .settingChanged: "机身状态已更新，请重新选择。"
             case .readbackMismatch: "相机回读的值与所选值不同，界面已显示机身当前值。"
             case .liveFrameInvalid: "相机暂未返回可显示的画面。"
+            case .movieRecordingProhibited(let restrictions):
+                "相机报告当前无法录像（\(String(format: "0x%08X", restrictions))）。请检查机身的视频模式和提示。"
             }
         }
     }

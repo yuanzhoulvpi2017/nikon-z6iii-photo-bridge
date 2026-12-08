@@ -4,8 +4,7 @@ struct CameraArcControlView: View {
     @ObservedObject var model: BridgeModel
     @ObservedObject var controller: CameraControl
     let onShowConnection: () -> Void
-    let onShowGallery: () -> Void
-    let onShowImported: () -> Void
+    @Binding var shutterDelay: Int
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
@@ -13,10 +12,14 @@ struct CameraArcControlView: View {
     @AppStorage("control.finder.showsWholeFrame") private var showsWholeFrame = false
     @State private var selectedID: UInt16?
     @State private var collapseTask: Task<Void, Never>?
-    @State private var wantsFirstRead = false
 
-    private var canUseCamera: Bool { model.phase == .ready && model.importProgress == nil }
-    private var canRefresh: Bool { (model.phase == .detected || canUseCamera) && !controller.isBusy && !controller.isLiveViewOn }
+    private var canUseCamera: Bool {
+        model.phase == .ready && model.importProgress == nil && !controller.liveViewState.requiresReconnect
+    }
+
+    private var canRefresh: Bool {
+        (model.phase == .detected || canUseCamera) && !controller.isBusy && !controller.isLiveViewOn && controller.countdownRemaining == nil
+    }
     private var selectedSetting: CameraControlSetting? { controller.settings.first { $0.id == selectedID } }
 
     var body: some View {
@@ -24,24 +27,22 @@ struct CameraArcControlView: View {
             statusBar
 
             GeometryReader { geometry in
-                let size = geometry.size
-                let showsSideControls = size.width >= 540 && size.width > size.height * 1.22
+                let wide = geometry.size.width >= 540 && geometry.size.width > geometry.size.height * 1.22
+                let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
 
-                finder(size: size)
-                    .overlay { if controller.isLiveViewOn { finderGuides } }
-                    .overlay { if let setting = selectedSetting { dial(for: setting) } }
-                    .overlay(alignment: .top) { parameterControls }
-                    .overlay(alignment: showsSideControls ? .trailing : .bottom) {
-                        CameraCaptureDock(
-                            controller: controller,
-                            canUseCamera: canUseCamera,
-                            onOpenGallery: onShowGallery,
-                            onOpenImported: onShowImported,
-                            presentation: showsSideControls ? .finderSide : .finderBottom
-                        )
-                        .padding(showsSideControls ? .trailing : .bottom, showsSideControls ? 16 : 10)
+                layout {
+                    if !wide && controller.phase == .ready {
+                        shootingTools(vertical: false)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
                     }
-                    .clipped()
+                    finderArea
+                    if wide && controller.phase == .ready {
+                        shootingTools(vertical: true)
+                            .padding(8)
+                    }
+                }
             }
 
             if let error = controller.errorMessage ?? model.errorMessage {
@@ -57,20 +58,36 @@ struct CameraArcControlView: View {
         .foregroundStyle(CameraFinderInk.primary)
         .tint(CameraFinderInk.accent)
         .toolbar(.hidden, for: .navigationBar)
-        .task(id: model.phase) {
-            guard wantsFirstRead, canUseCamera else { return }
-            wantsFirstRead = false
-            await controller.refresh()
-        }
         .onChange(of: model.phase) { _, phase in
             if phase != .ready { collapse() }
-            if phase == .failed || phase == .disconnected { wantsFirstRead = false }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { pauseActions() }
+            if phase != .active {
+                pauseActions()
+                Task { await controller.stopStillLiveView() }
+            }
         }
         .onDisappear(perform: pauseActions)
         .accessibilityIdentifier("arc-camera-control")
+    }
+
+    private var finderArea: some View {
+        GeometryReader { geometry in
+            finder(size: geometry.size)
+                .overlay { if controller.liveViewState == .streaming { finderGuides } }
+                .overlay { if let setting = selectedSetting { dial(for: setting) } }
+                .overlay(alignment: .top) { parameterControls }
+                .clipped()
+        }
+    }
+
+    private func shootingTools(vertical: Bool) -> some View {
+        CameraShootingTools(
+            controller: controller,
+            shutterDelay: $shutterDelay,
+            canUseCamera: canUseCamera,
+            vertical: vertical
+        )
     }
 
     private var statusBar: some View {
@@ -78,18 +95,18 @@ struct CameraArcControlView: View {
             Button(action: onShowConnection) {
                 Image(systemName: "cable.connector")
                     .font(.system(size: 16, weight: .medium))
-                    .frame(width: 36, height: 42)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("相机连接")
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.modelName ?? "影桥")
-                    .font(.subheadline.weight(.semibold))
+                Text(model.modelName ?? "相机")
+                    .font(.headline)
                     .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
 
-                if let lens = controller.details.first(where: { $0.id == "lens" })?.value,
-                   lens != "相机未返回" {
+                if let lens = cameraLens {
                     Text(lens)
                         .font(.caption2)
                         .foregroundStyle(CameraFinderInk.secondary)
@@ -112,7 +129,7 @@ struct CameraArcControlView: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 17, weight: .medium))
-                    .frame(width: 36, height: 42)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("取景菜单")
@@ -123,6 +140,12 @@ struct CameraArcControlView: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(.white.opacity(0.09)).frame(height: 1)
         }
+    }
+
+    private var cameraLens: String? {
+        guard let lens = controller.details.first(where: { $0.id == "lens" })?.value,
+               lens != "相机未返回" else { return nil }
+        return lens
     }
 
     private var connectionIndicator: some View {
@@ -139,11 +162,12 @@ struct CameraArcControlView: View {
     }
 
     private var connectionTitle: String {
-        if controller.isLiveViewOn { return "取景中" }
+        if controller.liveViewState == .streaming { return "取景中" }
         switch model.phase {
+        case .ready where controller.phase == .loading: return "准备中"
         case .ready: return "USB 就绪"
         case .detected: return "已识别"
-        case .connecting, .loading: return "连接中"
+        case .connecting, .loading: return "准备中"
         case .failed: return "连接失败"
         case .idle, .searching, .disconnected: return "未连接"
         }
@@ -158,7 +182,7 @@ struct CameraArcControlView: View {
             )
             .accessibilityHidden(true)
 
-            if controller.isLiveViewOn, let frame = controller.liveViewFrame {
+            if controller.liveViewState == .streaming, let frame = controller.liveViewFrame {
                 Image(uiImage: frame)
                     .resizable()
                     .aspectRatio(contentMode: showsWholeFrame ? .fit : .fill)
@@ -181,42 +205,18 @@ struct CameraArcControlView: View {
                 .onTapGesture(perform: collapse)
                 .accessibilityHidden(true)
 
-            if controller.liveViewFrame == nil || !controller.isLiveViewOn {
-                finderPlaceholder
-                    .padding(.horizontal, 18)
+            if controller.liveViewState != .streaming {
+                CameraFinderPrompt(
+                    model: model,
+                    controller: controller,
+                    canPrepare: canRefresh,
+                    onPrepare: refresh,
+                    onOpenConnection: onShowConnection,
+                    onStart: startLiveView
+                )
             }
         }
         .frame(width: size.width, height: size.height)
-    }
-
-    private var finderPlaceholder: some View {
-        VStack(spacing: 15) {
-            Image(systemName: "viewfinder")
-                .font(.system(size: 34, weight: .ultraLight))
-                .foregroundStyle(CameraFinderInk.secondary)
-                .accessibilityHidden(true)
-
-            if controller.isLiveViewOn || controller.phase == .loading || model.phase == .loading || model.phase == .connecting {
-                ProgressView(controller.isLiveViewOn ? "正在接收取景画面" : "正在读取相机状态")
-                    .font(.footnote)
-            } else if canUseCamera, controller.canLiveView {
-                Button("开始取景", systemImage: "play", action: startLiveView)
-                    .buttonStyle(FinderActionStyle())
-                    .disabled(controller.isBusy)
-            } else if model.phase == .detected || (canUseCamera && controller.phase != .ready) {
-                Button("读取相机状态", systemImage: "arrow.clockwise", action: refresh)
-                    .buttonStyle(FinderActionStyle())
-                    .disabled(!canRefresh)
-            } else if model.phase != .ready {
-                Button("连接相机", systemImage: "cable.connector", action: onShowConnection)
-                    .buttonStyle(FinderActionStyle())
-            } else {
-                Text("当前相机未报告实时取景能力")
-                    .font(.footnote)
-                    .foregroundStyle(CameraFinderInk.secondary)
-            }
-        }
-        .multilineTextAlignment(.center)
     }
 
     private var finderGuides: some View {
@@ -312,10 +312,8 @@ struct CameraArcControlView: View {
     }
 
     private func pauseActions() {
-        wantsFirstRead = false
         collapse()
         controller.cancelCountdown()
-        Task { await controller.stopLiveView() }
     }
 
     private func startLiveView() {
@@ -325,26 +323,6 @@ struct CameraArcControlView: View {
 
     private func refresh() {
         guard canRefresh else { return }
-        if model.phase == .detected {
-            wantsFirstRead = true
-            model.camera.openSession()
-        } else {
-            Task { await controller.refresh() }
-        }
-    }
-}
-
-private struct FinderActionStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(CameraFinderInk.primary)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 44)
-            .background(.white.opacity(configuration.isPressed ? 0.13 : 0.06), in: Capsule())
-            .overlay { Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 1) }
-            .opacity(isEnabled ? 1 : 0.48)
+        model.prepareShooting()
     }
 }

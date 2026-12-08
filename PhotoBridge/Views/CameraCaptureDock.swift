@@ -1,191 +1,40 @@
 import SwiftUI
 
-struct CameraCaptureDock: View {
-    enum Presentation {
-        case dashboard, finderBottom, finderSide
-    }
-
+struct CameraShootingTools: View {
     @ObservedObject var controller: CameraControl
+    @Binding var shutterDelay: Int
     let canUseCamera: Bool
-    let onOpenGallery: () -> Void
-    let onOpenImported: () -> Void
-    var presentation: Presentation = .dashboard
-
-    @State private var shutterDelay = 0
+    var vertical = false
 
     private let shutterDelays = [0, 2, 5, 10]
-
-    private var isFinder: Bool { presentation != .dashboard }
-
-    var body: some View {
-        Group {
-            switch presentation {
-            case .dashboard: dashboardDock
-            case .finderBottom: finderBottom
-            case .finderSide: finderSide
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var dashboardDock: some View {
-        HStack(spacing: 4) {
-            galleryButton
-                .frame(maxWidth: .infinity)
-
-            autofocusButton
-                .frame(maxWidth: .infinity)
-
-            shutterButton
-
-            timerMenu
-                .frame(maxWidth: .infinity)
-
-            liveViewButton
-                .frame(maxWidth: .infinity)
-        }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: 620)
-        .frame(maxWidth: .infinity)
-        .frame(height: 78)
-        .background {
-            ControlPalette.background
-                .overlay(alignment: .top) {
-                    Rectangle()
-                        .fill(ControlPalette.line)
-                        .frame(height: 1)
-                }
-        }
-    }
-
-    private var finderBottom: some View {
-        HStack(spacing: 2) {
-            galleryButton.frame(maxWidth: .infinity)
-            autofocusButton.frame(maxWidth: .infinity)
-            shutterButton
-            timerMenu.frame(maxWidth: .infinity)
-            liveViewButton.frame(maxWidth: .infinity)
-        }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: 380)
-    }
-
-    private var finderSide: some View {
-        VStack(spacing: 4) {
-            autofocusButton
-            shutterButton
-            timerMenu
-            liveViewButton
-        }
-    }
 
     private var cameraActionsAvailable: Bool {
         canUseCamera && !controller.isBusy && controller.countdownRemaining == nil
     }
 
-    private var galleryButton: some View {
-        Menu {
-            Button("相机图库", systemImage: "photo.on.rectangle", action: onOpenGallery)
-            Button("已导入", systemImage: "tray.and.arrow.down", action: onOpenImported)
-        } label: {
-            actionLabel(title: "图库", symbol: "photo.on.rectangle")
-        } primaryAction: {
-            onOpenGallery()
+    var body: some View {
+        Group {
+            if vertical {
+                VStack(spacing: 6) { controls }
+                    .labelStyle(.iconOnly)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { controls }
+                    VStack(alignment: .leading, spacing: 6) { controls }
+                }
+            }
         }
-        .menuIndicator(.hidden)
-        .accessibilityLabel("相机图库")
-        .accessibilityHint("长按可打开已导入")
-        .accessibilityAction(named: Text("查看已导入"), onOpenImported)
+        .buttonStyle(ShootingToolStyle())
     }
 
-    private var autofocusButton: some View {
-        Button {
+    @ViewBuilder
+    private var controls: some View {
+        Button("AF-ON", systemImage: "scope") {
             Task { await controller.autofocus() }
-        } label: {
-            actionLabel(title: "AF-ON", symbol: "scope", finderMark: "AF")
         }
         .disabled(!cameraActionsAvailable || !controller.canAutofocus)
         .accessibilityLabel("自动对焦 AF-ON")
-    }
 
-    private var shutterButton: some View {
-        let remaining = controller.countdownRemaining
-        let isEnabled = cameraActionsAvailable && controller.canCapture
-        let isCountingDown = remaining != nil
-
-        return Button {
-            if isCountingDown {
-                controller.cancelCountdown()
-            } else {
-                let delay = shutterDelay
-                Task { await controller.capture(after: delay) }
-            }
-        } label: {
-            if isFinder {
-                finderShutter(isEnabled: isEnabled, remaining: remaining)
-            } else {
-                dashboardShutter(isEnabled: isEnabled, remaining: remaining)
-            }
-        }
-        .disabled(!isEnabled && !isCountingDown)
-        .accessibilityLabel(isCountingDown ? "取消拍摄倒计时" : "释放快门")
-        .accessibilityValue(shutterAccessibilityValue)
-    }
-
-    private func dashboardShutter(isEnabled: Bool, remaining: Int?) -> some View {
-        let available = isEnabled || remaining != nil
-        return ZStack {
-            Circle()
-                .strokeBorder(available ? ControlPalette.accent : ControlPalette.line, lineWidth: 1.5)
-                .frame(width: 63, height: 63)
-
-            Circle()
-                .fill(available ? ControlPalette.accent : ControlPalette.raised)
-                .frame(width: 53, height: 53)
-
-            if let remaining {
-                Text(remaining.formatted())
-                    .font(.system(size: 22, weight: .semibold, design: .monospaced))
-                    .contentTransition(.numericText())
-            } else {
-                Image(systemName: "camera.aperture")
-                    .font(.system(size: 23, weight: .medium))
-            }
-        }
-        .foregroundStyle(available ? ControlPalette.background : ControlPalette.secondary)
-        .frame(width: 70, height: 66)
-        .contentShape(Rectangle())
-    }
-
-    private func finderShutter(isEnabled: Bool, remaining: Int?) -> some View {
-        let available = isEnabled || remaining != nil
-        return ZStack {
-            Circle()
-                .fill(.black.opacity(0.56))
-            Circle()
-                .strokeBorder(CameraFinderInk.primary.opacity(available ? 0.9 : 0.30), lineWidth: 1.5)
-            Circle()
-                .fill(CameraFinderInk.primary.opacity(available ? 0.98 : 0.31))
-                .padding(5)
-            if let remaining {
-                Text(remaining.formatted())
-                    .font(.title3.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(CameraFinderInk.background)
-                    .contentTransition(.numericText())
-            }
-        }
-        .frame(width: 60, height: 60)
-        .contentShape(Circle())
-    }
-
-    private var shutterAccessibilityValue: String {
-        if let remaining = controller.countdownRemaining {
-            return "\(remaining) 秒后拍摄"
-        }
-        return shutterDelay == 0 ? "" : "定时 \(shutterDelay) 秒"
-    }
-
-    private var timerMenu: some View {
         Menu {
             Picker("拍摄倒计时", selection: $shutterDelay) {
                 ForEach(shutterDelays, id: \.self) { seconds in
@@ -193,102 +42,143 @@ struct CameraCaptureDock: View {
                 }
             }
         } label: {
-            actionLabel(
-                title: shutterDelay == 0 ? "定时" : "\(shutterDelay) 秒",
-                symbol: "timer",
-                selected: shutterDelay != 0,
-                finderMark: shutterDelay == 0 ? nil : "\(shutterDelay)s"
-            )
+            Label(shutterDelay == 0 ? "定时" : "\(shutterDelay) 秒", systemImage: "timer")
         }
         .menuIndicator(.hidden)
         .disabled(!cameraActionsAvailable || !controller.canCapture)
         .accessibilityLabel("拍摄倒计时")
         .accessibilityValue(shutterDelay == 0 ? "关闭" : "\(shutterDelay) 秒")
-    }
 
-    private var liveViewButton: some View {
-        Button {
-            Task {
-                if controller.isLiveViewOn {
-                    await controller.stopLiveView()
-                } else {
-                    await controller.startLiveView()
-                }
+        switch controller.liveViewState {
+        case .starting, .waitingForFrame, .streaming:
+            Button("结束取景", systemImage: "stop") {
+                Task { await controller.stopLiveView() }
             }
-        } label: {
-            actionLabel(
-                title: controller.isLiveViewOn ? "结束" : "取景",
-                symbol: controller.isLiveViewOn ? "stop.fill" : "viewfinder",
-                selected: controller.isLiveViewOn
-            )
+        case .idle, .stopping, .failed:
+            EmptyView()
         }
-        .disabled(!cameraActionsAvailable || !controller.canLiveView)
-        .accessibilityLabel(controller.isLiveViewOn ? "结束实时取景" : "开始实时取景")
+    }
+}
+
+struct CameraFinderPrompt: View {
+    @ObservedObject var model: BridgeModel
+    @ObservedObject var controller: CameraControl
+    let canPrepare: Bool
+    let onPrepare: () -> Void
+    let onOpenConnection: () -> Void
+    let onStart: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            switch controller.liveViewState {
+            case .starting:
+                ProgressView("正在开启实时取景")
+            case .waitingForFrame:
+                ProgressView("正在等待相机画面")
+            case .stopping:
+                ProgressView("正在结束取景")
+            case .streaming:
+                EmptyView()
+            case let .failed(reason, requiresReconnect: true):
+                message(reason)
+                Button("重新连接相机", systemImage: "cable.connector", action: onOpenConnection)
+                    .buttonStyle(FinderActionStyle())
+            case let .failed(reason, requiresReconnect: false):
+                message(reason)
+                startButton("重试取景")
+            case .idle:
+                connectionContent
+            }
+        }
+        .font(.subheadline)
+        .multilineTextAlignment(.center)
+        .padding(16)
     }
 
     @ViewBuilder
-    private func actionLabel(title: String, symbol: String, selected: Bool = false, finderMark: String? = nil) -> some View {
-        if isFinder {
-            FinderCaptureLabel(symbol: symbol, mark: finderMark, selected: selected)
-                .accessibilityLabel(title)
-        } else {
-            CaptureDockLabel(title: title, symbol: symbol, selected: selected)
-        }
-    }
-}
-
-private struct FinderCaptureLabel: View {
-    let symbol: String
-    let mark: String?
-    let selected: Bool
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        Group {
-            if let mark {
-                Text(mark).font(.caption.weight(.semibold).monospacedDigit())
+    private var connectionContent: some View {
+        switch model.phase {
+        case .idle, .disconnected, .failed:
+            message("用 USB-C 连接相机后即可取景。")
+            Button("连接相机", systemImage: "cable.connector", action: onOpenConnection)
+                .buttonStyle(FinderActionStyle())
+        case .searching:
+            ProgressView("正在查找 USB 相机")
+        case .connecting, .loading:
+            ProgressView("相机准备中")
+            if model.isCatalogSlow || model.errorMessage != nil {
+                message("相机准备耗时较长。")
+                Button("查看连接状态", systemImage: "cable.connector", action: onOpenConnection)
+                    .buttonStyle(FinderActionStyle())
+            }
+        case .detected:
+            prepareButton
+        case .ready:
+            if model.importProgress != nil {
+                ProgressView("正在导入照片")
             } else {
-                Image(systemName: symbol).font(.system(size: 17, weight: .medium))
+                switch controller.phase {
+                case .idle, .failed:
+                    prepareButton
+                case .loading:
+                    ProgressView("正在读取相机状态")
+                case .ready:
+                    if controller.canLiveView {
+                        startButton("开始取景")
+                    } else {
+                        message("当前相机连接不支持实时取景。")
+                    }
+                }
             }
         }
-        .foregroundStyle((selected ? CameraFinderInk.accent : CameraFinderInk.primary).opacity(isEnabled ? 1 : 0.42))
-        .frame(width: 38, height: 38)
-        .background(.black.opacity(0.58), in: Circle())
-        .overlay { Circle().strokeBorder(.white.opacity(0.21), lineWidth: 1) }
-        .frame(width: 44, height: 44)
-        .contentShape(Rectangle())
+    }
+
+    private var prepareButton: some View {
+        Button("准备拍摄", systemImage: "camera", action: onPrepare)
+            .buttonStyle(FinderActionStyle())
+            .disabled(!canPrepare)
+    }
+
+    private func startButton(_ label: String) -> some View {
+        Button(action: onStart) {
+            Label(label, systemImage: "viewfinder")
+        }
+        .buttonStyle(FinderActionStyle())
+        .disabled(model.phase != .ready || model.importProgress != nil || controller.isBusy)
+    }
+
+    private func message(_ text: String) -> some View {
+        Text(text)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-private struct CaptureDockLabel: View {
-    let title: String
-    let symbol: String
-    var selected = false
+private struct FinderActionStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
-    var body: some View {
-        VStack(spacing: 4) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
-                .frame(width: 35, height: 33)
-                .background(
-                    selected && isEnabled ? ControlPalette.accent.opacity(0.15) : ControlPalette.surface,
-                    in: RoundedRectangle(cornerRadius: 10)
-                )
-            Text(title)
-                .font(.caption2.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-        .foregroundStyle(foreground)
-        .frame(maxWidth: .infinity, minHeight: 58)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 15)
+            .frame(minHeight: 44)
+            .background(.white.opacity(configuration.isPressed ? 0.18 : 0.1), in: Capsule())
+            .overlay { Capsule().strokeBorder(.white.opacity(0.19), lineWidth: 1) }
+            .opacity(isEnabled ? 1 : 0.48)
     }
+}
 
-    private var foreground: Color {
-        guard isEnabled else { return ControlPalette.secondary.opacity(0.5) }
-        return selected ? ControlPalette.accent : ControlPalette.primary
+private struct ShootingToolStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 10)
+            .frame(minWidth: 44, minHeight: 44)
+            .background(.white.opacity(configuration.isPressed ? 0.16 : 0.08), in: RoundedRectangle(cornerRadius: 12))
+            .opacity(isEnabled ? 1 : 0.46)
     }
 }

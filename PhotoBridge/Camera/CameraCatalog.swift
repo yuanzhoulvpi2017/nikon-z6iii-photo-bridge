@@ -5,12 +5,15 @@ import UIKit
 
 @MainActor
 final class CameraCatalog {
+    nonisolated static let recentPhotoLimit = 10
+
     private var sessionPrefix = UUID().uuidString + ":"
-    private var entries: [String: CatalogEntry] = [:]
+    private var entries: [CatalogEntry] = []
+    private var importEntries: [String: ICCameraFile] = [:]
     private let thumbnailCache = NSCache<NSString, UIImage>()
     private var thumbnailRequests: [String: ThumbnailRequest] = [:]
     private var thumbnailQueue: [String] = []
-    private var loadingThumbnail: String?
+    private var loadingThumbnail: ThumbnailFlight?
     private var thumbnailsPaused = false
     nonisolated private let thumbnailTarget = OSAllocatedUnfairLock<ThumbnailTarget?>(initialState: nil)
 
@@ -27,28 +30,49 @@ final class CameraCatalog {
     private struct ThumbnailRequest {
         let token = UUID()
         var waiters: [UUID: CheckedContinuation<UIImage?, Never>]
-        var timeout: Task<Void, Never>?
+    }
+
+    private struct ThumbnailFlight {
+        let id: String
+        let token: UUID
+        let timeout: Task<Void, Never>
     }
 
     init() {
-        thumbnailCache.countLimit = 96
+        thumbnailCache.countLimit = Self.recentPhotoLimit
     }
 
     func file(for photo: CameraPhoto) -> ICCameraFile? {
-        entries[photo.id]?.file
+        importEntries[photo.id] ?? entry(for: photo.id)?.file
+    }
+
+    func beginImport(_ photos: [CameraPhoto]) {
+        let selectedIDs = Set(photos.map(\.id))
+        importEntries = Dictionary(uniqueKeysWithValues: entries.compactMap {
+            selectedIDs.contains($0.photo.id) ? ($0.photo.id, $0.file) : nil
+        })
+    }
+
+    func endImport() {
+        importEntries.removeAll()
+    }
+
+    private func entry(for id: String) -> CatalogEntry? {
+        entries.first { $0.photo.id == id }
     }
 
     func reset() {
         sessionPrefix = UUID().uuidString + ":"
         entries.removeAll()
+        endImport()
         thumbnailCache.removeAllObjects()
         let requests = thumbnailRequests.values
         thumbnailRequests.removeAll()
         thumbnailQueue.removeAll()
+        loadingThumbnail?.timeout.cancel()
         loadingThumbnail = nil
         thumbnailTarget.withLock { $0 = nil }
         for request in requests {
-            request.timeout?.cancel()
             for waiter in request.waiters.values { waiter.resume(returning: nil) }
         }
     }
@@ -68,7 +92,7 @@ final class CameraCatalog {
     }
 
     func thumbnail(for photo: CameraPhoto) async -> UIImage? {
-        guard entries[photo.id] != nil, !Task.isCancelled else { return nil }
+        guard entry(for: photo.id) != nil, !Task.isCancelled else { return nil }
         if let image = thumbnailCache.object(forKey: photo.id as NSString) { return image }
 
         let waiterID = UUID()
@@ -90,62 +114,62 @@ final class CameraCatalog {
     }
 
     @discardableResult
-    func merge(_ items: [ICCameraItem]) -> Bool {
-        var changed = false
-        for (id, entry) in makeEntries(from: items) {
-            let previous = entries.updateValue(entry, forKey: id)
-            guard previous?.photo != entry.photo else { continue }
-            changed = true
-            if previous != nil {
-                invalidateThumbnail(for: id)
-            }
+    func merge(_ items: [ICCameraItem], from camera: ICCameraDevice) -> Bool {
+        var updated = entries
+        let sortRankDecreased = collect(items, into: &updated, replacingKnownEntries: true)
+        if sortRankDecreased, let snapshot = camera.mediaFiles {
+            updated.removeAll(keepingCapacity: true)
+            collect(snapshot, into: &updated, replacingKnownEntries: false)
         }
-        return changed
+        return replaceEntries(with: updated)
     }
 
     func update(from camera: ICCameraDevice) -> [CameraPhoto] {
-        guard let media = camera.mediaFiles else { return sortedPhotos() }
-        let updatedEntries = makeEntries(from: media)
-        let staleIDs = entries.compactMap { id, entry in
-            updatedEntries[id]?.photo == entry.photo ? nil : id
+        if let media = camera.mediaFiles {
+            var updated: [CatalogEntry] = []
+            collect(media, into: &updated, replacingKnownEntries: false)
+            replaceEntries(with: updated)
         }
-        entries = updatedEntries
-        for id in staleIDs { invalidateThumbnail(for: id) }
         return sortedPhotos()
     }
 
     func sortedPhotos() -> [CameraPhoto] {
-        entries.values.lazy.map(\.photo).sorted { first, second in
-            let firstDate = first.date ?? .distantPast
-            let secondDate = second.date ?? .distantPast
-            if firstDate != secondDate { return firstDate > secondDate }
-            if first.filename != second.filename {
-                let order = first.filename.localizedStandardCompare(second.filename)
-                if order != .orderedSame { return order == .orderedDescending }
-            }
-            return first.id < second.id
-        }
+        entries.map(\.photo)
     }
 
-    private func makeEntries(from items: [ICCameraItem]) -> [String: CatalogEntry] {
-        var result: [String: CatalogEntry] = [:]
-        result.reserveCapacity(items.count)
+    private static func isNewer(_ first: CameraPhoto, than second: CameraPhoto) -> Bool {
+        let firstDate = first.date ?? .distantPast
+        let secondDate = second.date ?? .distantPast
+        if firstDate != secondDate { return firstDate > secondDate }
+        if first.filename != second.filename {
+            let order = first.filename.localizedStandardCompare(second.filename)
+            if order != .orderedSame { return order == .orderedDescending }
+        }
+        return first.id < second.id
+    }
+
+    @discardableResult
+    private func collect(_ items: [ICCameraItem], into result: inout [CatalogEntry], replacingKnownEntries: Bool) -> Bool {
+        var sortRankDecreased = false
+        result.reserveCapacity(Self.recentPhotoLimit)
         for case let file as ICCameraFile in items {
-            add(file, to: &result)
+            if add(file, to: &result, replacingKnownEntry: replacingKnownEntries) { sortRankDecreased = true }
             // Some cameras expose the RAW companion through its JPEG or HEIF item.
-            if let raw = file.pairedRawImage { add(raw, to: &result) }
+            if let raw = file.pairedRawImage,
+               add(raw, to: &result, replacingKnownEntry: replacingKnownEntries) {
+                sortRankDecreased = true
+            }
         }
-        return result
+        return sortRankDecreased
     }
 
-    private func add(_ file: ICCameraFile, to result: inout [String: CatalogEntry]) {
+    private func add(_ file: ICCameraFile, to result: inout [CatalogEntry], replacingKnownEntry: Bool) -> Bool {
         let handle = file.ptpObjectHandle
         let objectID = handle == 0 ? String(describing: ObjectIdentifier(file)) : String(handle)
         let id = sessionPrefix + objectID
-        guard result[id] == nil,
-              let name = file.originalFilename ?? file.name,
+        guard let name = file.originalFilename ?? file.name,
               CameraPhoto.isSafeFilename(name),
-              let format = CameraPhotoFormat(filename: name) else { return }
+              let format = CameraPhotoFormat(filename: name) else { return false }
 
         let photo = CameraPhoto(
             id: id,
@@ -154,29 +178,53 @@ final class CameraCatalog {
             size: file.fileSize,
             format: format
         )
-        result[id] = CatalogEntry(file: file, photo: photo)
+        let entry = CatalogEntry(file: file, photo: photo)
+        var sortRankDecreased = false
+        if let previous = result.firstIndex(where: { $0.photo.id == id }) {
+            let oldPhoto = result[previous].photo
+            if !replacingKnownEntry && !Self.isNewer(photo, than: oldPhoto) { return false }
+            sortRankDecreased = Self.isNewer(oldPhoto, than: photo)
+            result.remove(at: previous)
+        }
+        let index = result.firstIndex { Self.isNewer(photo, than: $0.photo) } ?? result.endIndex
+        if index < Self.recentPhotoLimit {
+            result.insert(entry, at: index)
+            if result.count > Self.recentPhotoLimit { result.removeLast() }
+        }
+        return sortRankDecreased
     }
 
-    private func invalidateThumbnail(for id: String) {
-        thumbnailCache.removeObject(forKey: id as NSString)
-        finishThumbnail(id: id, data: nil)
+    @discardableResult
+    private func replaceEntries(with updated: [CatalogEntry]) -> Bool {
+        let previous = entries
+        entries = updated
+        guard previous.map(\.photo) != updated.map(\.photo) else { return false }
+        for old in previous {
+            let id = old.photo.id
+            guard entry(for: id)?.photo != old.photo else { continue }
+            thumbnailCache.removeObject(forKey: id as NSString)
+            finishThumbnailRequest(id: id, data: nil)
+        }
+        loadNextThumbnail()
+        return true
     }
 
     private func loadNextThumbnail() {
         guard !thumbnailsPaused, loadingThumbnail == nil, let id = thumbnailQueue.first else { return }
         thumbnailQueue.removeFirst()
-        guard let file = entries[id]?.file, let token = thumbnailRequests[id]?.token else {
-            finishThumbnail(id: id, data: nil)
+        guard let file = entry(for: id)?.file, let token = thumbnailRequests[id]?.token else {
+            finishThumbnailRequest(id: id, data: nil)
+            loadNextThumbnail()
             return
         }
-        loadingThumbnail = id
         let target = ThumbnailTarget(identity: ObjectIdentifier(file), handle: file.ptpObjectHandle)
         thumbnailTarget.withLock { $0 = target }
-        thumbnailRequests[id]?.timeout = Task { [weak self] in
+        let timeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(20))
             guard !Task.isCancelled else { return }
             self?.receiveThumbnail(id: id, token: token, data: nil)
         }
+        loadingThumbnail = ThumbnailFlight(id: id, token: token, timeout: timeout)
         file.requestThumbnailData(options: nil) { @Sendable [weak self] data, _ in
             Task { @MainActor in self?.receiveThumbnail(id: id, token: token, data: data) }
         }
@@ -184,28 +232,29 @@ final class CameraCatalog {
 
     private func cancelThumbnailWaiter(photoID: String, waiterID: UUID) {
         thumbnailRequests[photoID]?.waiters.removeValue(forKey: waiterID)?.resume(returning: nil)
-        if loadingThumbnail != photoID, thumbnailRequests[photoID]?.waiters.isEmpty == true {
-            finishThumbnail(id: photoID, data: nil)
+        if let request = thumbnailRequests[photoID], request.token != loadingThumbnail?.token, request.waiters.isEmpty {
+            finishThumbnailRequest(id: photoID, data: nil)
         }
     }
 
     private func receiveThumbnail(id: String, token: UUID, data: Data?) {
-        guard thumbnailRequests[id]?.token == token else { return }
-        finishThumbnail(id: id, data: data)
+        guard let flight = loadingThumbnail, flight.id == id, flight.token == token else { return }
+        flight.timeout.cancel()
+        loadingThumbnail = nil
+        thumbnailTarget.withLock { $0 = nil }
+        // A newer photo can evict an in-flight thumbnail without freeing the camera request slot.
+        if thumbnailRequests[id]?.token == token {
+            finishThumbnailRequest(id: id, data: data)
+        }
+        loadNextThumbnail()
     }
 
-    private func finishThumbnail(id: String, data: Data?) {
+    private func finishThumbnailRequest(id: String, data: Data?) {
         thumbnailQueue.removeAll { $0 == id }
-        if loadingThumbnail == id {
-            loadingThumbnail = nil
-            thumbnailTarget.withLock { $0 = nil }
-        }
         if let request = thumbnailRequests.removeValue(forKey: id) {
-            request.timeout?.cancel()
             let image = data.flatMap { UIImage(data: $0) }
             if let image { thumbnailCache.setObject(image, forKey: id as NSString) }
             for waiter in request.waiters.values { waiter.resume(returning: image) }
         }
-        loadNextThumbnail()
     }
 }
