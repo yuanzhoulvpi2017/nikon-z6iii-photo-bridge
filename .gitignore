@@ -9,5 +9,18 @@ xcuserdata/
 *.xcarchive/
 *.ipa
 
+# 本机签名配置与凭据
+/Signing.local.xcconfig
+*.mobileprovision
+*.provisionprofile
+*.p8
+*.p12
+*.pfx
+*.key
+.env
+.env.*
+!.env.example
+!.env.*.example
+
 # 误生成的 README 锚点文件
 /README.md#z6iii-真机验收

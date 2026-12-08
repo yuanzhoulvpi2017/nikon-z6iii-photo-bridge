@@ -1,0 +1,2 @@
+PRODUCT_BUNDLE_IDENTIFIER = app.photobridge.nikonz6iii
+#include? "Signing.local.xcconfig"
